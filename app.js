@@ -104,14 +104,10 @@ form.addEventListener("submit",async event=>{
     if(data.status==="needs_confirmation"){showResolution(data);return;}
     if(data.status==="ranked"){
       const p=data.interpretation;interpretation.hidden=false;
-      interpretation.innerHTML='<div class="section-kicker">WHAT I UNDERSTOOD</div><p class="claim-echo">'+esc(data.originalClaim)+'</p><p>Ranking <strong>'+esc(p.asset.name)+' (
-    const p=data.interpretation;
-    interpretation.hidden=false;
-    interpretation.innerHTML='<div class="section-kicker">WHAT I UNDERSTOOD</div><p class="claim-echo">'+esc(data.originalClaim)+'</p><p>Identified <strong>'+esc(p.assets.map(a=>a.name+" ($"+a.symbol+")").join(" vs "))+'</strong> · <strong>'+esc(p.metric.replaceAll("_"," "))+'</strong> · <strong>'+p.windowDays+' days</strong> · claimed <strong>'+p.claimedValue+'%</strong>.</p>';
-    renderResult(data.result,p);
-  }catch(e){fail(e.message||"Unable to reach ClaimLens. Try again.");}
-  finally{verifyButton.disabled=false;verifyButton.querySelector("span:first-child").textContent="Verify this claim";}
-});+esc(p.asset.symbol)+')</strong> by percentage price return over <strong>'+p.windowDays+' completed UTC days</strong>. Universe: disclosed CoinGecko top-pool sample.</p>';
+      interpretation.replaceChildren();
+      const kicker=document.createElement("div");kicker.className="section-kicker";kicker.textContent="WHAT I UNDERSTOOD";interpretation.append(kicker);
+      const quote=document.createElement("p");quote.className="claim-echo";quote.textContent=data.originalClaim;interpretation.append(quote);
+      const summary=document.createElement("p");summary.textContent="Ranking "+p.asset.name+" ($"+p.asset.symbol+") by percentage price return over "+p.windowDays+" completed UTC days. Comparison set: CoinGecko top-pool sample.";interpretation.append(summary);
       renderRanking(data.result,p);return;
     }
     if(data.status!=="verified")throw new Error("The claim could not be interpreted safely.");
