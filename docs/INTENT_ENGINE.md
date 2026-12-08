@@ -66,3 +66,7 @@ A plan contains intent; entities and candidate identities; metric, aggregation a
 
 ## Acceptance example
 “Sol is the best performing token on Solana” must not fail just because no timeframe or percentage threshold was stated. It should generate a ranking plan, use a labelled default timeframe, evaluate SOL against a disclosed eligible Solana-token universe, and provide controls to change timeframe and scope. If CoinGecko cannot support a defensible ranking, explain why and offer the strongest supportable partial analysis.
+
+## Daily return boundary convention
+
+For an N-completed-day price-return interval ending on the last completed UTC date, the Worker retrieves N+1 daily candles. The candle immediately before the requested interval supplies the baseline close; the final candle supplies the ending close. Coverage checks include this baseline candle. The visible interval remains the N completed UTC dates, and evidence records the baseline-close date and actual candle window. This avoids silently measuring N−1 close-to-close intervals while labelling the result an N-day return.
