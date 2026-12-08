@@ -50,3 +50,24 @@ All date boundaries must be UTC midnight because this first implementation uses 
 - The OHLCV source is CoinGecko's most-liquid-pool token endpoint; it is not a sum across all pools.
 - Daily candles cannot substantiate intraday claims.
 - Missing data is never interpreted as a contradiction.
+
+
+## Deployed development environment
+
+- Worker: https://claimlens-api.leprechaunxyz.workers.dev
+- Health route: https://claimlens-api.leprechaunxyz.workers.dev/health
+- D1 database: `claimlens-db` (binding name: `DB`)
+- Worker name: `claimlens-api`
+
+The Worker is deployed and the D1 binding and schema are configured. The runtime health route still needs a direct HTTP smoke test.
+
+## Add the CoinGecko secret
+
+The verification route requires a CoinGecko Pro API key. Add it in the Cloudflare dashboard:
+
+1. Open **Workers & Pages** → **claimlens-api**.
+2. Open **Settings** → **Variables and Secrets**.
+3. Add a secret named `COINGECKO_API_KEY` and paste the Pro API key value.
+4. Save and redeploy/restart the Worker if the dashboard prompts you.
+
+Do not commit the key or send it in chat. The Worker uses the Pro API base URL by default and sends the key in the `x-cg-pro-api-key` header.
