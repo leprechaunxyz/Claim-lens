@@ -368,3 +368,13 @@ test("Solana ranking universe uses CoinGecko top pools and deduplicates token mi
     assert.deepEqual(tokens.map(x=>x.symbol),["SOL","USD"]);
   }finally{globalThis.fetch=originalFetch;}
 });
+
+
+test("intent parser accepts natural-language hyphenated performance claims", () => {
+  const parsed=extractTextClaims("Sol is the best-performing token on Solana.");
+  assert.equal(parsed.intent,"rank_assets");
+  assert.equal(parsed.symbols[0],"SOL");
+  assert.equal(parsed.direction,"desc");
+  assert.equal(parsed.windowDays,7);
+  assert.equal(parsed.windowProvenance,"default");
+});
