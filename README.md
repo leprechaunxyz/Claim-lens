@@ -4,7 +4,7 @@
 
 ClaimLens is a CoinGecko-powered, Solana-first market-claim verification and evidence platform. It turns quantified statements about crypto assets and markets into reproducible, source-linked assessments.
 
-A user submits a structured claim. ClaimLens resolves the Solana mint, retrieves CoinGecko onchain token OHLCV, checks daily coverage, applies deterministic calculations and returns a verdict with an inspectable evidence trail.
+A user pastes the original natural-language statement. ClaimLens extracts the metric, percentage, timeframe and token references; resolves ticker symbols against CoinGecko's Solana onchain search; checks ambiguity; retrieves token OHLCV; applies deterministic calculations; and returns a verdict with an inspectable evidence trail. Manual mint entry and metric/date forms are not the primary user journey.
 
 > **Core promise:** Turn “trust this market claim” into “inspect the data and reproduce the calculation.”
 
@@ -33,7 +33,7 @@ The live application supports three deterministic claim families:
 2. `volume_change` — summed USD-denominated daily OHLCV volume versus the immediately preceding equal-length period.
 3. `relative_return` — percentage-point spread between two token returns over the same aligned daily window.
 
-Verdicts include SUPPORTED, CONTRADICTED and UNVERIFIABLE, with AMBIGUOUS/STALE reserved for future claim parsing and point-in-time workflows. Missing daily candles prevent a definitive supported/contradicted result.
+The primary UI is a single paste-claim box. The natural-language parser currently supports percentage-based price-return, volume-change and relative-return statements with explicit daily timeframes. Ticker matches are resolved against Solana tokens; ambiguous matches require confirmation. The structured `/v1/claims/verify` endpoint remains available for programmatic use. Missing daily candles prevent a definitive supported/contradicted result.
 
 ### Data scope
 
