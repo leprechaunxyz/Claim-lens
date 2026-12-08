@@ -156,9 +156,10 @@ async function verifyClaim(env, input) {
   } else if (claim.metric === "volume_change") {
     const previousFrom = new Date(claim.from.getTime() - inclusiveDays * dayMs);
     const previousTo = new Date(claim.from.getTime() - dayMs);
-    const candles = await fetchTokenCandles(env, claim.asset.address, previousFrom, claim.to);
-    const previous = candles.filter((c) => c.timestamp >= previousFrom.getTime() / 1000 && c.timestamp <= previousTo.getTime() / 1000);
-    const current = candles.filter((c) => c.timestamp >= claim.from.getTime() / 1000 && c.timestamp <= claim.to.getTime() / 1000);
+    const [previous, current] = await Promise.all([
+      fetchTokenCandles(env, claim.asset.address, previousFrom, previousTo),
+      fetchTokenCandles(env, claim.asset.address, claim.from, claim.to),
+    ]);
     const previousCoverage = assessCoverage(previous, previousFrom, previousTo);
     const currentCoverage = assessCoverage(current, claim.from, claim.to);
     if (!previousCoverage.complete || !currentCoverage.complete) {
