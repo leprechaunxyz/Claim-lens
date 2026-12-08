@@ -70,7 +70,7 @@ cd worker
 npm test
 ```
 
-The Node test suite covers complete/incomplete daily coverage, volume summation and tolerance-aware operators.
+The Node test suite covers price return, volume change, relative-return alignment, complete/incomplete daily coverage, volume summation and tolerance-aware operators (10 tests).
 
 ## Credential and access policy
 
