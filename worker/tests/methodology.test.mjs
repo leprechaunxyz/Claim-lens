@@ -239,7 +239,7 @@ test("text verification resolves a unique Solana ticker and returns evidence", a
     assert.equal(response.status,200);
     assert.equal(body.status,"verified");
     assert.equal(body.interpretation.assets[0].symbol,"JUP");
-    assert.equal(body.result.verdict,"SUPPORTED");
+    assert.equal(body.result.verdict,"SUPPORTED",JSON.stringify(body.result));
     assert.equal(body.result.evidence.coverage.complete,true);
   } finally { globalThis.fetch = originalFetch; }
 });
@@ -396,5 +396,5 @@ test("ranking return window includes the prior daily close as its baseline", () 
   const window = getRankingCandleWindow("2026-12-01", "2026-12-07");
   assert.equal(window.from.toISOString(), "2026-11-30T00:00:00.000Z");
   assert.equal(window.to.toISOString(), "2026-12-07T00:00:00.000Z");
-  assert.equal(Math.round((window.to - window.from) / day) + 1, 8);
+  assert.equal(Math.round((window.to - window.from) / 86400000) + 1, 8);
 });
