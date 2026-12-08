@@ -346,7 +346,8 @@ async function searchSolanaToken(env, symbol, onProgress = () => {}) {
       const attributes = related?.attributes || pool?.attributes?.[side] || pool?.attributes?.[side + "_attributes"] || {};
       const address = attributes.address || attributes.token_address || relation?.id?.split("_").slice(1).join("_");
       const foundSymbol = String(attributes.symbol || "").trim().toUpperCase();
-      if (address && foundSymbol === symbol.toUpperCase()) {
+      const isMintAddress=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(symbol);
+      if (address && (isMintAddress ? address === symbol : foundSymbol === symbol.toUpperCase())) {
         tokens.set(address, { address, symbol: foundSymbol, name: attributes.name || symbol });
       }
     }
@@ -360,8 +361,9 @@ function extractTextClaims(text) {
   const rankingIntent=/\b(best|top|highest|leading|worst|lowest|underperforming|outperforming|number\s+one)\b/.test(lower) && /\b(perform|performing|performer|return|gain|gainer|token|coin|solana|rank|ranking)\b/.test(lower);
   const explicitWindow=extractWindow(originalClaim);
   const window=explicitWindow || (()=>{const end=new Date();end.setUTCHours(0,0,0,0);end.setUTCDate(end.getUTCDate()-1);const start=new Date(end);start.setUTCDate(start.getUTCDate()-6);return {from:start.toISOString().slice(0,10),to:end.toISOString().slice(0,10),days:7};})();
+  const mintAddresses=[...originalClaim.matchAll(/\b([1-9A-HJ-NP-Za-km-z]{32,44})\b/g)].map(m=>m[1]);
   const explicit=[...originalClaim.matchAll(/\$([A-Za-z][A-Za-z0-9]{1,11})\b/g)].map(m=>m[1].toUpperCase());
-  let symbols=explicit.length?[...new Set(explicit)]:[...new Set([...originalClaim.matchAll(/\b([A-Z][A-Z0-9]{1,9})\b/g)].map(m=>m[1]).filter(x=>!STOP_SYMBOLS.has(x)))];
+  let symbols=mintAddresses.length?[...new Set(mintAddresses)]:explicit.length?[...new Set(explicit)]:[...new Set([...originalClaim.matchAll(/\b([A-Z][A-Z0-9]{1,9})\b/g)].map(m=>m[1]).filter(x=>!STOP_SYMBOLS.has(x)))];
   if(!symbols.length && /\bsol\b|\bsolana\b/i.test(originalClaim)) symbols=["SOL"];
   const pct=[...originalClaim.matchAll(/(-?\d+(?:\.\d+)?)\s*(?:%|percent|per cent)(?![a-z])/gi)];
   if(pct.length>1) throw new Error("This analysis currently handles one measurable assertion at a time. Separate compound numerical claims.");
