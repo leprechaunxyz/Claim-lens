@@ -256,3 +256,32 @@ test("natural-language parser refuses compound claims rather than mislabelling t
     /one numeric assertion per paste/
   );
 });
+
+
+test("streaming text verification emits real progress events before the final result", async () => {
+  const originalFetch=globalThis.fetch;
+  const today=new Date();today.setUTCHours(0,0,0,0);
+  const to=new Date(today);to.setUTCDate(to.getUTCDate()-1);
+  const from=new Date(to);from.setUTCDate(from.getUTCDate()-6);
+  const rows=Array.from({length:7},(_,i)=>[Math.floor((from.getTime()+i*86400000)/1000),1,1,1,1,100]);
+  globalThis.fetch=async(url)=>{
+    const parsed=new URL(url);
+    if(parsed.pathname.endsWith("/onchain/search/pools"))return Response.json({data:[{relationships:{base_token:{data:{id:"solana_TestMint111111111111111111111111111111"}}}}],included:[{type:"token",id:"solana_TestMint111111111111111111111111111111",attributes:{address:"TestMint111111111111111111111111111111",symbol:"JUP",name:"Jupiter"}}]});
+    if(parsed.pathname.includes("/ohlcv/day"))return Response.json({data:{attributes:{ohlcv_list:rows}}});
+    throw new Error("Unexpected provider request");
+  };
+  try{
+    const response=await worker.fetch(new Request("https://claimlens.test/v1/claims/verify-text/stream",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text:"$JUP gained 0% over the last 7 days."})}),{COINGECKO_API_KEY:"test-key"});
+    assert.equal(response.status,200);
+    assert.match(response.headers.get("content-type"),/text\/event-stream/);
+    const body=await response.text();
+    assert.match(body,/event: progress\ndata:/);
+    assert.match(body,/event: result\ndata:/);
+    assert.match(body,/"stage":"interpretation"/);
+    assert.match(body,/"stage":"asset_resolution"/);
+    assert.match(body,/"stage":"market_data"/);
+    assert.match(body,/"stage":"coverage"/);
+    assert.match(body,/"stage":"adjudication"/);
+    assert.match(body,/"status":"verified"/);
+  }finally{globalThis.fetch=originalFetch;}
+});
