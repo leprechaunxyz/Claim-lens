@@ -62,9 +62,9 @@ test("relative return is a percentage-point spread over aligned timestamps", () 
   const asset = [{ timestamp: 1, close: 10 }, { timestamp: 2, close: 12 }];
   const benchmark = [{ timestamp: 1, close: 20 }, { timestamp: 2, close: 22 }];
   const result = calculateRelativeReturn(asset, benchmark);
-  assert.equal(result.returnA, 20);
-  assert.equal(result.returnB, 10);
-  assert.equal(result.spread, 10);
+  assert.ok(Math.abs(result.returnA - 20) < 1e-9);
+  assert.ok(Math.abs(result.returnB - 10) < 1e-9);
+  assert.ok(Math.abs(result.spread - 10) < 1e-9);
 });
 
 test("relative return refuses mismatched or invalid boundaries", () => {
