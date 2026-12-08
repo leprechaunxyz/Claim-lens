@@ -247,12 +247,91 @@ async function persistReport(env, claim, result) {
   return id;
 }
 
+
+const STOP_SYMBOLS = new Set(["THE","AND","FOR","OVER","LAST","DAYS","DAY","WEEK","WEEKS","MONTH","MONTHS","WITH","FROM","THAN","THAT","THIS","TOKEN","PRICE","VOLUME","INCREASED","INCREASE","GREW","GAINED","ROSE","UP","DOWN","BY","VS","VERSUS","WHILE","TRADING","MARKET","USD","PERCENT","PCT","OUTPERFORMED"]);
+function extractWindow(text) {
+  const match = text.match(/(?:last|past|over the last|over the past)\\s+(\\d{1,3})\\s*(day|days|d|week|weeks|w|month|months|mo)\\b/i)
+    || text.match(/\\b(7|14|30|60|90)\\s*(day|days|d|week|weeks|w|month|months|mo)\\b/i);
+  let days = 7;
+  if (match) {
+    const n = Number(match[1]);
+    const unit = match[2].toLowerCase();
+    days = /week|^w$/.test(unit) ? n * 7 : /month|^mo$/.test(unit) ? n * 30 : n;
+  } else if (/\\b(last|past)\\s+week\\b/i.test(text)) days = 7;
+  else if (/\\b(last|past)\\s+month\\b/i.test(text)) days = 30;
+  if (days < 2 || days > 180) return null;
+  const end = new Date(); end.setUTCHours(0,0,0,0); end.setUTCDate(end.getUTCDate()-1);
+  const start = new Date(end); start.setUTCDate(start.getUTCDate()-(days-1));
+  return { from: start.toISOString().slice(0,10), to: end.toISOString().slice(0,10), days };
+}
+function extractSymbols(text) {
+  const found = [...text.matchAll(/\\$([A-Za-z][A-Za-z0-9]{1,11})\\b/g)].map(m=>m[1].toUpperCase());
+  if (found.length) return [...new Set(found)];
+  return [...new Set([...text.matchAll(/\\b([A-Z][A-Z0-9]{1,9})\\b/g)].map(m=>m[1]).filter(s=>!STOP_SYMBOLS.has(s)))];
+}
+async function searchSolanaToken(env, symbol) {
+  const base=(env.COINGECKO_API_BASE||API_BASE_DEFAULT).replace(/\\/$/,"");
+  const url=new URL(base+"/onchain/search/pools");
+  url.searchParams.set("query",symbol); url.searchParams.set("network","solana"); url.searchParams.set("include","base_token");
+  const response=await fetch(url,{headers:{accept:"application/json","x-cg-pro-api-key":env.COINGECKO_API_KEY}});
+  if(!response.ok) throw new Error("CoinGecko token search is temporarily unavailable.");
+  const payload=await response.json();
+  const tokens=new Map();
+  for(const pool of payload?.data||[]) {
+    const rel=pool.relationships?.base_token?.data;
+    const included=(payload.included||[]).find(x=>x.type==="token"&&x.id===rel?.id);
+    const a=included?.attributes||pool.attributes?.base_token?.attributes||{};
+    const address=a.address || rel?.id?.split("_").slice(1).join("_");
+    if(address && a.symbol?.toUpperCase()===symbol) tokens.set(address,{address,symbol:a.symbol,name:a.name||symbol});
+  }
+  return [...tokens.values()].slice(0,8);
+}
+function extractTextClaims(text) {
+  if(typeof text!=="string"||text.trim().length<12) throw new Error("Paste a complete market claim to verify.");
+  if(text.length>5000) throw new Error("Keep the claim under 5,000 characters.");
+  const window=extractWindow(text);
+  if(!window) throw new Error("I couldn't identify a supported timeframe. Try a completed daily period such as 'over the last 7 days'.");
+  const symbols=extractSymbols(text);
+  if(!symbols.length) throw new Error("I couldn't identify a token ticker. Include its symbol, for example $JUP.");
+  const percentMatches=[...text.matchAll(/(-?\\d+(?:\\.\\d+)?)\\s*(?:%|percent|per cent)\\b?/gi)];
+  if(!percentMatches.length) throw new Error("I found the token and timeframe, but couldn't identify a numeric percentage claim.");
+  const lower=text.toLowerCase();
+  const metric=/volume|trading activity/i.test(text)?"volume_change":/outperform|outperformed|versus|\\bvs\\.?\\b/i.test(text)?"relative_return":"price_return";
+  if(metric==="relative_return"&&symbols.length<2) throw new Error("This comparison claim needs two identifiable token tickers.");
+  const amount=Number(percentMatches[0][1]);
+  const operator=/at least|more than|greater than|over\\s+\\d/i.test(lower)?"gte":/less than|under\\s+\\d|at most/i.test(lower)?"lte":"eq";
+  const tolerance=operator==="eq"?1:0.5;
+  return {metric,symbols:symbols.slice(0,2),from:window.from,to:window.to,claimedValue:amount,operator,tolerance,windowDays:window.days,originalClaim:text.trim()};
+}
+async function verifyTextClaim(env,text) {
+  if(!env.COINGECKO_API_KEY) { const e=new Error("CoinGecko API key is not configured."); e.status=503; throw e; }
+  const parsed=extractTextClaims(text);
+  const resolved=await Promise.all(parsed.symbols.map(s=>searchSolanaToken(env,s)));
+  const candidates=resolved.map((items,i)=>({symbol:parsed.symbols[i],matches:items}));
+  const unresolved=candidates.filter(c=>c.matches.length!==1);
+  if(unresolved.length) return {status:"needs_confirmation",originalClaim:parsed.originalClaim,interpretation:parsed,candidates,reason:"A ticker must resolve to exactly one Solana token before its market history can be checked. Choose the correct token or provide its mint address."};
+  const assets=candidates.map(c=>({network:"solana",address:c.matches[0].address,name:c.matches[0].name,symbol:c.matches[0].symbol}));
+  const claim={metric:parsed.metric,asset:assets[0],from:parsed.from,to:parsed.to,claimedValue:parsed.claimedValue,operator:parsed.operator,tolerance:parsed.tolerance};
+  if(parsed.metric==="relative_return") claim.comparisonAsset=assets[1];
+  const result=await verifyClaim(env,claim);
+  let reportId=null;
+  try { reportId=await persistReport(env,{...claim,originalClaim:parsed.originalClaim},result); } catch(error) { console.error(JSON.stringify({event:"report_persistence_failed",message:error.message})); }
+  return {status:"verified",originalClaim:parsed.originalClaim,interpretation:{...parsed,assets},result:{...result,reportId}};
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return json({ ok: true });
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "claimlens-api", version: METHOD_VERSION, databaseConfigured: Boolean(env.DB), coingeckoKeyConfigured: Boolean(env.COINGECKO_API_KEY) });
+    }
+    if (request.method === "POST" && url.pathname === "/v1/claims/verify-text") {
+      const length = Number(request.headers.get("content-length") || 0);
+      if (length > 8_192) return json({ error: "REQUEST_TOO_LARGE", message: "Claim text must be 8 KB or smaller." }, 413);
+      let body; try { body = await request.json(); } catch { return json({ error: "INVALID_JSON", message: "Request body must be valid JSON." }, 400); }
+      try { return json(await verifyTextClaim(env, body.text)); }
+      catch (error) { return json({ error: error.code || "CLAIM_PARSING_FAILED", message: error.message }, error.status || 422); }
     }
     if (request.method === "POST" && url.pathname === "/v1/claims/verify") {
       const length = Number(request.headers.get("content-length") || 0);
