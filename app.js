@@ -50,7 +50,7 @@ function renderRanking(result,plan){
   set("observed-unit","Rank in eligible CoinGecko-observed cohort");set("result-reason",result.reason||"Ranking unavailable.");
   set("result-claim","Price return · "+plan.from+" → "+plan.to+" UTC");
   const e=result.evidence||{},u=e.universe||{};set("evidence-formula",e.formula||"—");
-  set("evidence-coverage",(u.rankedTokens||0)+" ranked / "+(u.discoveredTokens||0)+" discovered · "+(u.excludedTokens||0)+" excluded");
+  set("evidence-coverage",(u.rankedTokens||0)+" ranked / "+(u.discoveredTokens||0)+" discovered · "+(u.excludedTokens||0)+" excluded · target "+(u.targetDiscovered?"included":"outside cohort"));
   set("evidence-granularity",e.granularity||"1 day");set("evidence-scope",(u.scope||"—")+" Price source: "+(e.priceSource||"—"));
   set("evidence-retrieved",e.retrievedAt?new Date(e.retrievedAt).toLocaleString():"—");set("evidence-report",result.reportId||"Not persisted");
   breakdown.replaceChildren();const heading=document.createElement("h3");heading.textContent="Eligible Solana token performers";breakdown.append(heading);
