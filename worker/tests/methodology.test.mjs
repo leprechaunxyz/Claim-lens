@@ -170,8 +170,8 @@ test("natural-language parser extracts ticker, metric, percentage and seven-day 
   assert.equal(parsed.claimedValue, 20);
   assert.equal(parsed.windowDays, 7);
   assert.equal(parsed.operator, "eq");
-  assert.match(parsed.from, /^\\d{4}-\\d{2}-\\d{2}$/);
-  assert.match(parsed.to, /^\\d{4}-\\d{2}-\\d{2}$/);
+  assert.match(parsed.from, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(parsed.to, /^\d{4}-\d{2}-\d{2}$/);
 });
 
 test("natural-language parser recognises volume-change claims", () => {
