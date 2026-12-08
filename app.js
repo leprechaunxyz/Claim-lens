@@ -23,8 +23,7 @@ const fmt=(v,d=4)=>new Intl.NumberFormat("en-US",{maximumFractionDigits:d}).form
 function set(id,value){document.getElementById(id).textContent=value??"—";}
 function fail(message){const active=[...progressState.values()].find(x=>x.status==="running");if(active)paintProgress({...active,status:"blocked",label:active.label+" — failed",detail:message});resultError.hidden=false;resultError.textContent=message;resultContent.hidden=true;breakdown.hidden=true;interpretation.hidden=true;verdictBadge.textContent="NEEDS ATTENTION";verdictBadge.className="verdict-badge unverifiable";progressTitle.textContent="Verification could not complete";}
 function start(){resultSection.hidden=false;resultSection.scrollIntoView({behavior:"smooth",block:"start"});resultError.hidden=true;interpretation.hidden=true;resultContent.hidden=true;breakdown.hidden=true;resetProgress();verdictBadge.textContent="ANALYSING";verdictBadge.className="verdict-badge";verifyButton.disabled=true;verifyButton.querySelector("span:first-child").textContent="Analysing claim…";}
-function renderResult(result,claim){
-  if(result.unit==="rank"){renderRanking(result,claim);return;}
+function renderResult(result,claim){\n  if(result.unit==="rank"){renderRanking(result,claim);return;}
   resultError.hidden=true;interpretation.hidden=false;resultContent.hidden=false;
   const verdict=result.verdict||"UNVERIFIABLE";verdictBadge.textContent=verdict.replaceAll("_"," ");verdictBadge.className="verdict-badge "+verdict.toLowerCase().replaceAll("_","-");
   const suffix=result.unit==="percentage points"?" pp":"%";
