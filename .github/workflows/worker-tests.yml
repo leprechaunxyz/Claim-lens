@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - "worker/**"
+      - "app.js"
+      - "index.html"
+      - "styles.css"
       - ".github/workflows/worker-tests.yml"
   pull_request:
     paths:
@@ -22,6 +25,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check frontend JavaScript syntax
+        run: node --check app.js
       - name: Run Worker methodology and API tests
         working-directory: worker
         run: npm test
