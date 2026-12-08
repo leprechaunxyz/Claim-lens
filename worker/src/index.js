@@ -376,10 +376,70 @@ function extractTextClaims(text) {
   const tolerance=operator==="eq"?1:0.5;
   return {version:"1.0",intent:"evaluate_claim",metric,symbols:symbols.slice(0,2),from:window.from,to:window.to,claimedValue:Number(pct[0][1]),operator,tolerance,windowDays:window.days,windowProvenance:explicitWindow?"explicit":"default",originalClaim};
 }
+
+async function fetchTopSolanaTokens(env, pages = 3) {
+  const base=(env.COINGECKO_API_BASE||API_BASE_DEFAULT).replace(/\/$/,"");
+  const tokens=new Map();
+  for(let page=1;page<=pages;page+=1){
+    const url=new URL(base+"/onchain/networks/solana/pools");
+    url.searchParams.set("include","base_token,quote_token");
+    url.searchParams.set("sort","h24_volume_usd_desc");
+    url.searchParams.set("page",String(page));
+    const response=await fetch(url,{headers:{accept:"application/json","x-cg-pro-api-key":env.COINGECKO_API_KEY},signal:AbortSignal.timeout(15000)});
+    const payload=await response.json().catch(()=>({}));
+    if(!response.ok){const e=new Error("CoinGecko Solana pool discovery failed (HTTP "+response.status+").");e.code=response.status===429?"COINGECKO_RATE_LIMITED":"COINGECKO_UNIVERSE_FAILED";e.status=response.status===429?503:502;throw e;}
+    if(!Array.isArray(payload?.data)||!Array.isArray(payload?.included)){if(page===1)throw new Error("CoinGecko pool discovery response did not include token resources.");break;}
+    for(const item of payload.included){
+      if(item?.type!=="token"||!item.attributes)continue;
+      const a=item.attributes,address=a.address||String(item.id||"").split("_").slice(1).join("_");
+      if(address&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address))tokens.set(address,{address,symbol:String(a.symbol||"").toUpperCase(),name:a.name||a.symbol||"Unknown"});
+    }
+    if(!payload.data.length)break;
+  }
+  return [...tokens.values()];
+}
+async function runSolanaRanking(env, plan, onProgress=()=>{}) {
+  onProgress({stage:"asset_resolution",status:"running",label:"Resolving the named token",detail:"Matching the referenced asset to CoinGecko Solana token records."});
+  const matches=await searchSolanaToken(env,plan.symbols[0],()=>{});
+  if(matches.length!==1)return {status:"needs_confirmation",originalClaim:plan.originalClaim,interpretation:plan,candidates:[{symbol:plan.symbols[0],matches}],reason:"The named token must resolve to exactly one Solana mint before ranking."};
+  const target=matches[0];
+  onProgress({stage:"asset_resolution",status:"complete",label:"Target token resolved",detail:target.name+" ($"+target.symbol+") identified."});
+  onProgress({stage:"universe",status:"running",label:"Building the comparison universe",detail:"Reading three CoinGecko Solana top-pool pages sorted by 24-hour USD volume."});
+  const discovered=await fetchTopSolanaTokens(env,plan.universe.poolPages);
+  const map=new Map(discovered.map(t=>[t.address,t]));map.set(target.address,target);
+  const universe=[...map.values()];
+  onProgress({stage:"universe",status:"complete",label:"Observable universe assembled",detail:universe.length+" unique token identities discovered; this is not a complete Solana token census."});
+  const from=new Date(plan.from+"T00:00:00Z"),to=new Date(plan.to+"T00:00:00Z");
+  const ranked=[],excluded=[];let cursor=0;
+  onProgress({stage:"market_data",status:"running",label:"Retrieving comparable price histories",detail:"Checking "+universe.length+" assets with a maximum of five concurrent requests."});
+  const workers=Array.from({length:5},async()=>{
+    while(cursor<universe.length){
+      const token=universe[cursor++];
+      try{
+        const candles=await fetchTokenCandles(env,token.address,from,to),coverage=assessCoverage(candles,from,to);
+        if(!coverage.complete){excluded.push({symbol:token.symbol,address:token.address,reason:"incomplete_coverage",coverage});continue;}
+        const value=calculatePriceReturn(candles);
+        if(value===null){excluded.push({symbol:token.symbol,address:token.address,reason:"invalid_price"});continue;}
+        ranked.push({address:token.address,symbol:token.symbol,name:token.name,returnPct:Number(value.toFixed(6)),coverage});
+      }catch(error){excluded.push({symbol:token.symbol,address:token.address,reason:error.code||"data_fetch_failed"});}
+    }
+  });
+  await Promise.all(workers);
+  ranked.sort((a,b)=>plan.direction==="asc"?a.returnPct-b.returnPct:b.returnPct-a.returnPct);
+  const targetIndex=ranked.findIndex(x=>x.address===target.address),targetRow=targetIndex>=0?ranked[targetIndex]:null;
+  const universeEvidence={discovery:"CoinGecko Solana top pools sorted by 24-hour USD volume",pages:plan.universe.poolPages,poolsPerPage:20,discoveredTokens:universe.length,rankedTokens:ranked.length,excludedTokens:excluded.length,scope:"Tokens returned in the first three pages of CoinGecko Solana top pools; not all Solana tokens."};
+  const result={verdict:targetRow?(targetIndex===0?"SUPPORTED":"CONTRADICTED"):"UNVERIFIABLE",reason:targetRow?(targetIndex===0?"The token ranks first within the disclosed eligible cohort.":"The token does not rank first within the disclosed eligible cohort."):"The target token lacks complete daily history and cannot be ranked.",observedRank:targetRow?targetIndex+1:null,cohortSize:ranked.length,targetReturnPct:targetRow?.returnPct??null,unit:"rank",methodologyVersion:METHOD_VERSION,ranking:ranked.map((x,i)=>({rank:i+1,...x})),evidence:{source:"CoinGecko Onchain API",network:"solana",metric:"percentage price return",formula:"((last daily close / first daily close) - 1) × 100",granularity:"1 day",currency:"USD",requestedWindow:{from:plan.from,to:plan.to},universe:universeEvidence,excluded,retrievedAt:new Date().toISOString()}};
+  let reportId=null;try{reportId=await persistReport(env,{intent:plan,asset:target},result);}catch(error){console.error(JSON.stringify({event:"report_persistence_failed",message:error.message}));}
+  result.reportId=reportId;
+  onProgress({stage:"coverage",status:ranked.length?"complete":"blocked",label:"Cohort coverage audited",detail:ranked.length+" of "+universe.length+" discovered tokens passed coverage checks."});
+  onProgress({stage:"adjudication",status:"complete",label:"Ranking calculated",detail:targetRow?"Target rank "+(targetIndex+1)+" of "+ranked.length+".":"Target could not be ranked."});
+  return {status:"ranked",originalClaim:plan.originalClaim,interpretation:{...plan,asset:target,defaults:{timeframe:plan.windowProvenance==="default"?"Last 7 completed UTC days":null}},result};
+}
+
 async function verifyTextClaim(env,text,onProgress = () => {}) {
   if(!env.COINGECKO_API_KEY) { const e=new Error("CoinGecko API key is not configured."); e.status=503; throw e; }
   onProgress({stage:"interpretation",status:"running",label:"Interpreting the statement",detail:"Extracting token references, metric, claimed percentage and timeframe."});
-  const parsed=extractTextClaims(text);
+  const parsed=extractTextClaims(text);\n  onProgress({stage:"interpretation",status:"complete",label:"Analysis plan created",detail:parsed.intent+" · "+parsed.metric+" · "+parsed.windowDays+" completed UTC days ("+parsed.windowProvenance+" timeframe)."});\n  if(parsed.intent==="rank_assets") return runSolanaRanking(env,parsed,onProgress);
   onProgress({stage:"interpretation",status:"complete",label:"Claim interpreted",detail:parsed.metric.replaceAll("_"," ")+" · "+parsed.windowDays+" daily periods · "+parsed.symbols.map(s=>"$"+s).join(" vs ")});
   onProgress({stage:"asset_resolution",status:"running",label:"Resolving Solana assets",detail:"Checking ticker symbols against CoinGecko token records."});
   const resolved=await Promise.all(parsed.symbols.map(s=>searchSolanaToken(env,s,onProgress)));
@@ -460,4 +520,4 @@ export default {
   },
 };
 
-export { assessCoverage, evaluateOperator, sumVolume, calculatePriceReturn, calculateVolumeChange, calculateRelativeReturn, extractWindow, extractTextClaims };
+export { assessCoverage, evaluateOperator, sumVolume, calculatePriceReturn, calculateVolumeChange, calculateRelativeReturn, extractWindow, extractTextClaims, fetchTopSolanaTokens };
