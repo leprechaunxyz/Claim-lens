@@ -91,3 +91,14 @@ Do not include historical category-percentile claims unless historical cohort me
 - Short end-to-end demo video.
 - Clear explanation of CoinGecko's central role and the Solana workflow.
 - No leaked API keys or fabricated demo data.
+
+
+## Intent and flexibility requirements
+
+- Do not require every statement to contain a numeric threshold or explicit timeframe.
+- Support exploratory questions and superlatives such as “Is SOL the best-performing token on Solana?” by building a ranking analysis plan.
+- If timeframe is omitted, use a visibly labelled default (initially the last 7 completed UTC days) and provide timeframe controls.
+- For ranking claims, disclose the eligible universe, metric, common period, sample size and exclusions. Say “among eligible tokens analysed” unless comprehensive chain-wide coverage is demonstrated.
+- Let users correct entity, metric, timeframe and universe from the result view.
+- Keep numerical adjudication deterministic and preserve the exact analysis configuration.
+- Test vague, incomplete, comparative, ranking, ambiguous-name, multi-intent and parameter-adjustment prompts.
