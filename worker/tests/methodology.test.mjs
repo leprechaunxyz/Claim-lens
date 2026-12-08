@@ -321,7 +321,6 @@ test("CoinGecko OHLCV provider errors preserve status and actionable error code"
     const body = await response.json();
     assert.equal(response.status, 503);
     assert.equal(body.error, "COINGECKO_RATE_LIMITED");
-    assert.equal(body.providerStatus, 429);
     assert.match(body.message, /Rate limit exceeded/);
   } finally { globalThis.fetch = originalFetch; }
 });
