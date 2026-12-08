@@ -1,177 +1,59 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090d16">
-  <meta name="description" content="Verify quantitative Solana market claims with CoinGecko data and reproducible evidence.">
-  <title>ClaimLens — Verify the claim. Inspect the evidence.</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <meta name="description" content="Paste a crypto market claim. ClaimLens resolves the Solana token, checks CoinGecko history and shows reproducible evidence.">
+  <title>ClaimLens — Verify the claim</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css">
-  <script src="/app.js" defer></script>
+  <link rel="stylesheet" href="/styles.css"><script src="/app.js" defer></script>
 </head>
 <body>
-  <div class="ambient ambient-one"></div>
-  <div class="ambient ambient-two"></div>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
   <header class="topbar">
-    <a class="brand" href="/" aria-label="ClaimLens home">
-      <span class="brand-mark"><span></span><span></span><span></span></span>
-      <span>claim<span class="brand-light">lens</span></span>
-    </a>
-    <div class="topbar-right">
-      <span class="status-dot"></span>
-      <span>Solana market evidence</span>
-      <a class="github-link" href="https://github.com/leprechaunxyz/Claim-lens" target="_blank" rel="noreferrer">GitHub ↗</a>
-    </div>
+    <a class="brand" href="/" aria-label="ClaimLens home"><span class="brand-mark"><span></span><span></span><span></span></span><span>claim<span class="brand-light">lens</span></span></a>
+    <div class="topbar-right"><span class="status-dot"></span><span>Solana market evidence</span><a class="github-link" href="https://github.com/leprechaunxyz/Claim-lens" target="_blank" rel="noreferrer">GitHub ↗</a></div>
   </header>
-
   <main>
     <section class="hero">
-      <div class="eyebrow"><span class="eyebrow-line"></span> QUANTITATIVE CLAIM VERIFICATION <span class="eyebrow-line"></span></div>
-      <h1>Don't trust the claim.<br><span>Inspect the evidence.</span></h1>
-      <p class="hero-copy">Verify historical price moves, trading-volume changes and relative performance for Solana tokens — with transparent calculations and source-linked data.</p>
-      <div class="hero-proof">
-        <div><strong>01</strong><span>Resolve the asset</span></div>
-        <div><strong>02</strong><span>Check data coverage</span></div>
-        <div><strong>03</strong><span>Reproduce the result</span></div>
-      </div>
+      <div class="eyebrow"><span class="eyebrow-line"></span> CRYPTO CLAIM VERIFICATION <span class="eyebrow-line"></span></div>
+      <h1>See a claim.<br><span>Put it to the test.</span></h1>
+      <p class="hero-copy">Paste the statement exactly as you saw it. ClaimLens identifies the token, interprets the numbers and timeframe, then checks the claim against CoinGecko market history.</p>
+      <div class="hero-proof"><div><strong>01</strong><span>Paste the claim</span></div><div><strong>02</strong><span>We resolve the asset</span></div><div><strong>03</strong><span>Inspect the evidence</span></div></div>
     </section>
-
-    <section class="workspace" aria-label="Claim verification workspace">
-      <div class="section-heading">
-        <div>
-          <div class="section-kicker">VERIFICATION WORKSPACE</div>
-          <h2>Test a market claim</h2>
-        </div>
-        <span class="chain-pill"><span></span> SOLANA MAINNET</span>
-      </div>
-
+    <section class="workspace" aria-label="Natural language claim verification">
+      <div class="section-heading"><div><div class="section-kicker">CLAIM WORKSPACE</div><h2>What did they claim?</h2></div><span class="chain-pill"><span></span> SOLANA</span></div>
       <form id="claim-form" class="claim-form">
-        <div class="form-grid">
-          <label class="field field-wide">
-            <span class="field-label">What are you verifying?</span>
-            <select id="metric" name="metric">
-              <option value="price_return">Price return over a period</option>
-              <option value="volume_change">Trading-volume change vs prior period</option>
-              <option value="relative_return">Outperformance vs another token</option>
-            </select>
-          </label>
-
-          <label class="field field-wide">
-            <span class="field-label">Solana token mint address</span>
-            <input id="asset" name="asset" autocomplete="off" spellcheck="false" required placeholder="Paste the token mint address">
-            <span class="field-hint">Use the mint address, not the ticker symbol.</span>
-          </label>
-
-          <label class="field field-wide" id="comparison-field" hidden>
-            <span class="field-label">Comparison token mint address</span>
-            <input id="comparisonAsset" name="comparisonAsset" autocomplete="off" spellcheck="false" placeholder="Paste the benchmark token mint">
-          </label>
-
-          <label class="field">
-            <span class="field-label">From (UTC)</span>
-            <input id="from" name="from" type="date" required>
-          </label>
-          <label class="field">
-            <span class="field-label">To (UTC, inclusive)</span>
-            <input id="to" name="to" type="date" required>
-          </label>
-
-          <label class="field">
-            <span class="field-label">Claim condition</span>
-            <select id="operator" name="operator">
-              <option value="gte">At least (≥)</option>
-              <option value="gt">Greater than (&gt;)</option>
-              <option value="lte">At most (≤)</option>
-              <option value="lt">Less than (&lt;)</option>
-              <option value="eq">Approximately (=)</option>
-            </select>
-          </label>
-          <label class="field">
-            <span class="field-label" id="claimed-label">Claimed return (%)</span>
-            <input id="claimedValue" name="claimedValue" type="number" step="any" value="20" required>
-          </label>
-          <label class="field">
-            <span class="field-label">Tolerance (percentage points)</span>
-            <input id="tolerance" name="tolerance" type="number" min="0" max="10" step="0.1" value="0.5" required>
-          </label>
-        </div>
-
-        <div class="quick-assets">
-          <span>Try a known mint:</span>
-          <button type="button" class="asset-chip" data-mint="JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN">JUP</button>
-          <button type="button" class="asset-chip" data-mint="EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm">WIF</button>
-          <button type="button" class="asset-chip" data-mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">BONK</button>
-          <button type="button" class="asset-chip" data-mint="4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R">RAY</button>
-        </div>
-
-        <div class="form-footer">
-          <p>Daily candles · UTC dates · Up to 180 inclusive days</p>
-          <button class="verify-button" id="verify-button" type="submit">
-            <span>Verify claim</span><span class="button-arrow">↗</span>
-          </button>
-        </div>
+        <label class="field field-wide" for="claim-text"><span class="field-label">Paste a crypto-market statement</span>
+          <textarea id="claim-text" name="claim" rows="5" maxlength="5000" required placeholder="Example: $JUP gained 20% over the last 7 days.&#10;&#10;Or: $WIF trading volume increased by 35% over the last 30 days."></textarea>
+          <span class="field-hint">Use the original wording. Ticker symbols like $JUP or $WIF help us identify the token.</span>
+        </label>
+        <div class="form-footer"><p>Historical daily data · Solana tokens · No mint address needed</p><button class="verify-button" id="verify-button" type="submit"><span>Verify this claim</span><span class="button-arrow">↗</span></button></div>
       </form>
     </section>
-
     <section id="result-section" class="result-section" hidden aria-live="polite">
-      <div class="result-topline">
-        <div>
-          <div class="section-kicker">VERIFICATION RESULT</div>
-          <h2>Evidence report</h2>
-        </div>
-        <span id="verdict-badge" class="verdict-badge">—</span>
-      </div>
+      <div class="result-topline"><div><div class="section-kicker">CLAIMLENS ANALYSIS</div><h2 id="result-heading">Verification report</h2></div><span id="verdict-badge" class="verdict-badge">ANALYSING</span></div>
       <div id="result-error" class="error-box" hidden></div>
+      <div id="interpretation" class="interpretation" hidden></div>
       <div id="result-content" hidden>
-        <div class="result-summary">
-          <div class="observed-block">
-            <span class="field-label">Observed value</span>
-            <strong id="observed-value">—</strong>
-            <span id="observed-unit" class="observed-unit">—</span>
-          </div>
-          <div class="result-explanation">
-            <span class="field-label">Assessment</span>
-            <p id="result-reason"></p>
-            <span id="result-claim" class="claim-echo"></span>
-          </div>
-        </div>
+        <div class="result-summary"><div class="observed-block"><span class="field-label">Observed value</span><strong id="observed-value">—</strong><span id="observed-unit" class="observed-unit">—</span></div><div class="result-explanation"><span class="field-label">Assessment</span><p id="result-reason"></p><span id="result-claim" class="claim-echo"></span></div></div>
         <div class="evidence-grid">
-          <div class="evidence-card"><span>Formula</span><strong id="evidence-formula">—</strong></div>
+          <div class="evidence-card"><span>Calculation</span><strong id="evidence-formula">—</strong></div>
           <div class="evidence-card"><span>Data coverage</span><strong id="evidence-coverage">—</strong></div>
-          <div class="evidence-card"><span>Data granularity</span><strong id="evidence-granularity">—</strong></div>
-          <div class="evidence-card"><span>Source scope</span><strong id="evidence-scope">—</strong></div>
+          <div class="evidence-card"><span>Granularity</span><strong id="evidence-granularity">—</strong></div>
+          <div class="evidence-card"><span>Market scope</span><strong id="evidence-scope">—</strong></div>
           <div class="evidence-card"><span>Retrieved at</span><strong id="evidence-retrieved">—</strong></div>
-          <div class="evidence-card"><span>Report ID</span><strong id="evidence-report">—</strong></div>
+          <div class="evidence-card"><span>Evidence report</span><strong id="evidence-report">—</strong></div>
         </div>
-        <details class="raw-evidence">
-          <summary>Inspect complete evidence payload</summary>
-          <pre id="evidence-json"></pre>
-        </details>
+        <details class="raw-evidence"><summary>Inspect full evidence payload</summary><pre id="evidence-json"></pre></details>
       </div>
     </section>
-
     <section class="principles">
-      <div class="principle">
-        <span class="principle-icon">↗</span>
-        <div><h3>Evidence, not guesswork</h3><p>Every supported result is tied to retrieved market observations and an explicit formula.</p></div>
-      </div>
-      <div class="principle">
-        <span class="principle-icon">⌁</span>
-        <div><h3>Coverage is visible</h3><p>Missing daily intervals produce an unverifiable result — never a false certainty.</p></div>
-      </div>
-      <div class="principle">
-        <span class="principle-icon">⌘</span>
-        <div><h3>Scope is disclosed</h3><p>Token OHLCV reflects the most liquid tracked pool, not every market or venue.</p></div>
-      </div>
+      <div class="principle"><span class="principle-icon">↗</span><div><h3>Plain language in</h3><p>No manual mint addresses, metric menus or date pickers. Paste the statement.</p></div></div>
+      <div class="principle"><span class="principle-icon">⌁</span><div><h3>Evidence, not guesses</h3><p>Missing or ambiguous market data never becomes a confident verdict.</p></div></div>
+      <div class="principle"><span class="principle-icon">⌘</span><div><h3>Transparent scope</h3><p>Every result shows its formula, coverage and selected market-data scope.</p></div></div>
     </section>
   </main>
-
-  <footer class="footer">
-    <a class="brand footer-brand" href="/"><span class="brand-mark"><span></span><span></span><span></span></span><span>claim<span class="brand-light">lens</span></span></a>
-    <div class="footer-right"><span>Data by CoinGecko API</span><span>Built for Solana</span><span>© 2026 ClaimLens</span></div>
-  </footer>
-</body>
-</html>
+  <footer class="footer"><a class="brand footer-brand" href="/"><span class="brand-mark"><span></span><span></span><span></span></span><span>claim<span class="brand-light">lens</span></span></a><div class="footer-right"><span>Data by CoinGecko API</span><span>Built for Solana</span><span>© 2026 ClaimLens</span></div></footer>
+</body></html>
