@@ -79,3 +79,85 @@ test("operator equality uses the configured tolerance", () => {
   assert.equal(evaluateOperator(5.4, 5, "eq", 0.5), true);
   assert.equal(evaluateOperator(5.6, 5, "eq", 0.5), false);
 });
+
+import worker from "../src/index.js";
+
+test("coverage rejects duplicate candles even when every calendar day is present", () => {
+  const candles = [candle("2026-12-01"), candle("2026-12-02"), candle("2026-12-02"), candle("2026-12-03")];
+  const result = assessCoverage(candles, new Date("2026-12-01T00:00:00Z"), new Date("2026-12-03T00:00:00Z"));
+  assert.equal(result.complete, false);
+  assert.deepEqual(result.duplicateIntervals, ["2026-12-02"]);
+});
+
+test("health endpoint reports service status without exposing secrets", async () => {
+  const response = await worker.fetch(new Request("https://claimlens.test/health"), {
+    COINGECKO_API_KEY: "test-secret",
+    DB: {},
+  });
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.ok, true);
+  assert.equal(body.databaseConfigured, true);
+  assert.equal(body.coingeckoKeyConfigured, true);
+  assert.equal(JSON.stringify(body).includes("test-secret"), false);
+});
+
+test("verification endpoint rejects malformed JSON", async () => {
+  const response = await worker.fetch(new Request("https://claimlens.test/v1/claims/verify", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{not-json",
+  }), {});
+  const body = await response.json();
+  assert.equal(response.status, 400);
+  assert.equal(body.error, "INVALID_JSON");
+});
+
+test("verification endpoint rejects oversized request bodies", async () => {
+  const response = await worker.fetch(new Request("https://claimlens.test/v1/claims/verify", {
+    method: "POST",
+    headers: { "content-type": "application/json", "content-length": "16385" },
+    body: "{}",
+  }), {});
+  const body = await response.json();
+  assert.equal(response.status, 413);
+  assert.equal(body.error, "REQUEST_TOO_LARGE");
+});
+
+test("verification endpoint rejects malformed claims before contacting CoinGecko", async () => {
+  const cases = [
+    [{ metric: "unknown" }, /metric must be/],
+    [{ metric: "price_return", asset: { network: "solana", address: "not-a-mint" }, from: "2026-12-01", to: "2026-12-03", claimedValue: 1 }, /valid base58 Solana mint/],
+    [{ metric: "price_return", asset: { network: "solana", address: "So11111111111111111111111111111111111111112" }, from: "2026-12-03", to: "2026-12-01", claimedValue: 1 }, /to must be later/],
+    [{ metric: "price_return", asset: { network: "solana", address: "So11111111111111111111111111111111111111112" }, from: "2026-12-01T12:00:00Z", to: "2026-12-03", claimedValue: 1 }, /aligned to 00:00:00 UTC/],
+    [{ metric: "relative_return", asset: { network: "solana", address: "So11111111111111111111111111111111111111112" }, from: "2026-12-01", to: "2026-12-03", claimedValue: 1 }, /comparison mint address/],
+  ];
+  for (const [claim, expectedMessage] of cases) {
+    const response = await worker.fetch(new Request("https://claimlens.test/v1/claims/verify", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(claim),
+    }), {});
+    const body = await response.json();
+    assert.equal(response.status, 400);
+    assert.match(body.message, expectedMessage);
+  }
+});
+
+test("verification endpoint refuses a valid claim when the server key is absent", async () => {
+  const claim = {
+    metric: "price_return",
+    asset: { network: "solana", address: "So11111111111111111111111111111111111111112" },
+    from: "2026-12-01",
+    to: "2026-12-03",
+    claimedValue: 1,
+  };
+  const response = await worker.fetch(new Request("https://claimlens.test/v1/claims/verify", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(claim),
+  }), {});
+  const body = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(body.error, "COINGECKO_API_KEY_NOT_CONFIGURED");
+});
