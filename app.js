@@ -45,7 +45,8 @@ function renderBreakdown(result,claim){const e=result.evidence||{};const cards=[
 async function post(path,body){const r=await fetch(API_BASE+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw new Error(data.message||"The request failed.");return data;}
 
 function renderRanking(result,plan){
-  resultError.hidden=true;interpretation.hidden=false;resultContent.hidden=false;
+  resultError.hidden=false;resultError.textContent="";resultError.hidden=true;
+  interpretation.hidden=false;resultContent.hidden=false;breakdown.hidden=false;
   verdictBadge.textContent=result.verdict||"UNVERIFIABLE";
   verdictBadge.className="verdict-badge "+String(result.verdict||"unverifiable").toLowerCase();
   set("observed-value",result.observedRank?"#"+result.observedRank+" / "+result.cohortSize:"Unranked");
@@ -56,89 +57,24 @@ function renderRanking(result,plan){
   set("evidence-formula",e.formula||"—");
   set("evidence-coverage",(u.rankedTokens||0)+" ranked / "+(u.discoveredTokens||0)+" discovered · "+(u.excludedTokens||0)+" excluded");
   set("evidence-granularity",e.granularity||"1 day");set("evidence-scope",u.scope||"—");
-  set("evidence-retrieved",e.retrievedAt?new Date(e.retrievedAt).toLocaleString():"—");
-  set("evidence-report",result.reportId||"Not persisted");
-  const rows=result.ranking||[];breakdown.hidden=false;
-  breakdown.innerHTML='<div class="breakdown-heading"><div><div class="section-kicker">RANKED COMPARISON</div><h3>Eligible Solana token performers</h3></div></div><div class="ranking-controls"><label>Timeframe<select id="ranking-days"><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option></select></label><button id="rerank-button" class="verify-button" type="button">Re-run ranking ↗</button></div><div class="ranking-table-wrap"><table class="ranking-table"><thead><tr><th>Rank</th><th>Token</th><th>Price return</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>#'+r.rank+'</td><td>'+esc(r.name)+' <small>
-  const choices=data.candidates||[];
-  const unavailable=choices.filter(c=>!c.matches.length);
-  if(unavailable.length){fail("I couldn't resolve "+unavailable.map(c=>"$"+c.symbol).join(", ")+" to a supported Solana token in CoinGecko. Try including the exact token name or mint address.");return;}
-  const selects=choices.map((c,i)=>{
-    const options=c.matches.map((m,j)=>'<option value="'+j+'" '+(c.matches.length===1?"selected":"")+'>'+esc(m.name)+" ($"+esc(m.symbol)+") · "+esc(m.address.slice(0,6))+"…"+esc(m.address.slice(-5))+"</option>").join("");
-    return '<label class="field"><span class="field-label">Confirm $'+esc(c.symbol)+(c.matches.length===1?" · matched":" · choose the right token")+'</span><select data-token-index="'+i+'">'+options+'</select></label>';
-  }).join("");
-  interpretation.hidden=false;
-  interpretation.innerHTML='<div class="section-kicker">WHAT I UNDERSTOOD</div><p class="claim-echo">'+esc(data.originalClaim)+'</p><p>Detected <strong>'+esc(data.interpretation.metric.replaceAll("_"," "))+'</strong> over <strong>'+data.interpretation.windowDays+' days</strong>, with a claimed value of <strong>'+data.interpretation.claimedValue+'%</strong>.</p><div class="token-confirm">'+selects+'</div><button class="verify-button confirm-assets" id="confirm-assets"><span>Confirm token and verify</span><span class="button-arrow">↗</span></button>';
-  document.querySelector("#confirm-assets").addEventListener("click",async()=>{
-    const assets=choices.map((c,i)=>c.matches[Number(document.querySelector('[data-token-index="'+i+'"]').value)]);
-    const p=data.interpretation;
-    const claim={metric:p.metric,asset:{network:"solana",address:assets[0].address},from:p.from,to:p.to,claimedValue:p.claimedValue,operator:p.operator,tolerance:p.tolerance};
-    if(p.metric==="relative_return")claim.comparisonAsset={network:"solana",address:assets[1].address};
-    document.querySelector("#confirm-assets").disabled=true;
-    try{const verified=await post("/v1/claims/verify",claim);interpretation.innerHTML='<div class="section-kicker">WHAT I UNDERSTOOD</div><p class="claim-echo">'+esc(data.originalClaim)+'</p><p>Resolved <strong>'+esc(assets.map(a=>a.name+" ($"+a.symbol+")").join(" vs "))+'</strong> · <strong>'+esc(p.metric.replaceAll("_"," "))+'</strong> · <strong>'+p.windowDays+' days</strong> · claimed <strong>'+p.claimedValue+'%</strong>.</p>';renderResult(verified,claim);}
-    catch(e){fail(e.message);}
-    finally{document.querySelector("#confirm-assets")?.removeAttribute("disabled");}
-  });
-}
-form.addEventListener("submit",async event=>{
-  event.preventDefault();const text=input.value.trim();if(!text)return;
-  start();
-  try{
-    const data=await streamVerify(text);
-    if(data.status==="needs_confirmation"){showResolution(data);return;}
-    if(data.status==="ranked"){
-      const p=data.interpretation;interpretation.hidden=false;
-      interpretation.innerHTML='<div class="section-kicker">WHAT I UNDERSTOOD</div><p class="claim-echo">'+esc(data.originalClaim)+'</p><p>Ranking <strong>'+esc(p.asset.name)+' (
-    const p=data.interpretation;
-    interpretation.hidden=false;
-    interpretation.innerHTML='<div class="section-kicker">WHAT I UNDERSTOOD</div><p class="claim-echo">'+esc(data.originalClaim)+'</p><p>Identified <strong>'+esc(p.assets.map(a=>a.name+" ($"+a.symbol+")").join(" vs "))+'</strong> · <strong>'+esc(p.metric.replaceAll("_"," "))+'</strong> · <strong>'+p.windowDays+' days</strong> · claimed <strong>'+p.claimedValue+'%</strong>.</p>';
-    renderResult(data.result,p);
-  }catch(e){fail(e.message||"Unable to reach ClaimLens. Try again.");}
-  finally{verifyButton.disabled=false;verifyButton.querySelector("span:first-child").textContent="Verify this claim";}
-});+esc(r.symbol)+'</small></td><td class="'+(r.returnPct>=0?"positive":"negative")+'">'+(r.returnPct>0?"+":"")+fmt(r.returnPct)+'%</td></tr>').join("")+'</tbody></table></div><p class="ranking-scope">'+esc(u.scope||"")+'</p>';
-  document.querySelector("#ranking-days").value=String(plan.windowDays||7);
-  document.querySelector("#rerank-button").addEventListener("click",async()=>{
-    const days=Number(document.querySelector("#ranking-days").value);start();
-    try{const next=await streamVerify((plan.asset?.symbol||plan.symbols[0])+" best performing token on Solana over the last "+days+" days");if(next.status!=="ranked")throw new Error(next.reason||"Ranking could not be rerun.");const p=next.interpretation;interpretation.innerHTML='<div class="section-kicker">WHAT I UNDERSTOOD</div><p class="claim-echo">'+esc(next.originalClaim)+'</p><p>Ranking <strong>'+esc(p.asset.name)+' (
-  const choices=data.candidates||[];
-  const unavailable=choices.filter(c=>!c.matches.length);
-  if(unavailable.length){fail("I couldn't resolve "+unavailable.map(c=>"$"+c.symbol).join(", ")+" to a supported Solana token in CoinGecko. Try including the exact token name or mint address.");return;}
-  const selects=choices.map((c,i)=>{
-    const options=c.matches.map((m,j)=>'<option value="'+j+'" '+(c.matches.length===1?"selected":"")+'>'+esc(m.name)+" ($"+esc(m.symbol)+") · "+esc(m.address.slice(0,6))+"…"+esc(m.address.slice(-5))+"</option>").join("");
-    return '<label class="field"><span class="field-label">Confirm $'+esc(c.symbol)+(c.matches.length===1?" · matched":" · choose the right token")+'</span><select data-token-index="'+i+'">'+options+'</select></label>';
-  }).join("");
-  interpretation.hidden=false;
-  interpretation.innerHTML='<div class="section-kicker">WHAT I UNDERSTOOD</div><p class="claim-echo">'+esc(data.originalClaim)+'</p><p>Detected <strong>'+esc(data.interpretation.metric.replaceAll("_"," "))+'</strong> over <strong>'+data.interpretation.windowDays+' days</strong>, with a claimed value of <strong>'+data.interpretation.claimedValue+'%</strong>.</p><div class="token-confirm">'+selects+'</div><button class="verify-button confirm-assets" id="confirm-assets"><span>Confirm token and verify</span><span class="button-arrow">↗</span></button>';
-  document.querySelector("#confirm-assets").addEventListener("click",async()=>{
-    const assets=choices.map((c,i)=>c.matches[Number(document.querySelector('[data-token-index="'+i+'"]').value)]);
-    const p=data.interpretation;
-    const claim={metric:p.metric,asset:{network:"solana",address:assets[0].address},from:p.from,to:p.to,claimedValue:p.claimedValue,operator:p.operator,tolerance:p.tolerance};
-    if(p.metric==="relative_return")claim.comparisonAsset={network:"solana",address:assets[1].address};
-    document.querySelector("#confirm-assets").disabled=true;
-    try{const verified=await post("/v1/claims/verify",claim);interpretation.innerHTML='<div class="section-kicker">WHAT I UNDERSTOOD</div><p class="claim-echo">'+esc(data.originalClaim)+'</p><p>Resolved <strong>'+esc(assets.map(a=>a.name+" ($"+a.symbol+")").join(" vs "))+'</strong> · <strong>'+esc(p.metric.replaceAll("_"," "))+'</strong> · <strong>'+p.windowDays+' days</strong> · claimed <strong>'+p.claimedValue+'%</strong>.</p>';renderResult(verified,claim);}
-    catch(e){fail(e.message);}
-    finally{document.querySelector("#confirm-assets")?.removeAttribute("disabled");}
-  });
-}
-form.addEventListener("submit",async event=>{
-  event.preventDefault();const text=input.value.trim();if(!text)return;
-  start();
-  try{
-    const data=await streamVerify(text);
-    if(data.status==="needs_confirmation"){showResolution(data);return;}
-    if(data.status!=="verified")throw new Error("The claim could not be interpreted safely.");
-    const p=data.interpretation;
-    interpretation.hidden=false;
-    interpretation.innerHTML='<div class="section-kicker">WHAT I UNDERSTOOD</div><p class="claim-echo">'+esc(data.originalClaim)+'</p><p>Identified <strong>'+esc(p.assets.map(a=>a.name+" ($"+a.symbol+")").join(" vs "))+'</strong> · <strong>'+esc(p.metric.replaceAll("_"," "))+'</strong> · <strong>'+p.windowDays+' days</strong> · claimed <strong>'+p.claimedValue+'%</strong>.</p>';
-    renderResult(data.result,p);
-  }catch(e){fail(e.message||"Unable to reach ClaimLens. Try again.");}
-  finally{verifyButton.disabled=false;verifyButton.querySelector("span:first-child").textContent="Verify this claim";}
-});+esc(p.asset.symbol)+')</strong> by price return over '+days+' completed UTC days.</p>';renderRanking(next.result,p);}
-    catch(error){fail(error.message);}finally{verifyButton.disabled=false;verifyButton.querySelector("span:first-child").textContent="Verify this claim";}
-  });
+  set("evidence-retrieved",e.retrievedAt?new Date(e.retrievedAt).toLocaleString():"—");set("evidence-report",result.reportId||"Not persisted");
+  breakdown.replaceChildren();
+  const heading=document.createElement("h3");heading.textContent="Eligible Solana token performers";breakdown.append(heading);
+  const controls=document.createElement("div");controls.className="ranking-controls";
+  const label=document.createElement("label");label.textContent="Timeframe ";
+  const select=document.createElement("select");select.id="ranking-days";
+  for(const days of [7,14,30,60,90]){const option=document.createElement("option");option.value=String(days);option.textContent=days+" days";select.append(option);}
+  select.value=String(plan.windowDays||7);label.append(select);controls.append(label);
+  const rerun=document.createElement("button");rerun.id="rerank-button";rerun.className="verify-button";rerun.type="button";rerun.textContent="Re-run ranking ↗";controls.append(rerun);breakdown.append(controls);
+  const table=document.createElement("table");table.className="ranking-table";
+  table.innerHTML="<thead><tr><th>Rank</th><th>Token</th><th>Price return</th></tr></thead>";
+  const tbody=document.createElement("tbody");
+  for(const row of (result.ranking||[])){const tr=document.createElement("tr");for(const value of ["#"+row.rank,row.name+" ($"+row.symbol+")",(row.returnPct>0?"+":"")+fmt(row.returnPct)+"%"]){const td=document.createElement("td");td.textContent=value;tr.append(td);}tr.lastChild.className=row.returnPct>=0?"positive":"negative";tbody.append(tr);}
+  table.append(tbody);const wrap=document.createElement("div");wrap.className="ranking-table-wrap";wrap.append(table);breakdown.append(wrap);
+  const scope=document.createElement("p");scope.className="ranking-scope";scope.textContent=u.scope||"";breakdown.append(scope);
   document.querySelector("#evidence-json").textContent=JSON.stringify(result,null,2);
+  rerun.addEventListener("click",async()=>{const days=Number(select.value);start();try{const next=await streamVerify((plan.asset?.symbol||plan.symbols[0])+" best performing token on Solana over the last "+days+" days");if(next.status!=="ranked")throw new Error(next.reason||"Ranking could not be rerun.");const p=next.interpretation;interpretation.innerHTML="<p>Ranking "+esc(p.asset.name)+" ($"+esc(p.asset.symbol)+") by price return over "+days+" completed UTC days.</p>";renderRanking(next.result,p);}catch(error){fail(error.message);}finally{verifyButton.disabled=false;verifyButton.querySelector("span:first-child").textContent="Verify this claim";}});
 }
-
 function showResolution(data){
   const choices=data.candidates||[];
   const unavailable=choices.filter(c=>!c.matches.length);
