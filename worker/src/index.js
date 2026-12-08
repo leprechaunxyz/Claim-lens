@@ -293,7 +293,7 @@ function extractTextClaims(text) {
   if(!window) throw new Error("I couldn't identify a supported timeframe. Try a completed daily period such as 'over the last 7 days'.");
   const symbols=extractSymbols(text);
   if(!symbols.length) throw new Error("I couldn't identify a token ticker. Include its symbol, for example $JUP.");
-  const percentMatches=[...text.matchAll(/(-?\\d+(?:\\.\\d+)?)\\s*(?:%|percent|per cent)\\b?/gi)];
+  const percentMatches=[...text.matchAll(/(-?\\d+(?:\\.\\d+)?)\\s*(?:%|percent|per cent)(?![a-z])/gi)];
   if(!percentMatches.length) throw new Error("I found the token and timeframe, but couldn't identify a numeric percentage claim.");
   const lower=text.toLowerCase();
   const metric=/volume|trading activity/i.test(text)?"volume_change":/outperform|outperformed|versus|\\bvs\\.?\\b/i.test(text)?"relative_return":"price_return";
