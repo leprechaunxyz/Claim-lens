@@ -34,11 +34,11 @@
     </section>
     <section id="result-section" class="result-section" hidden aria-live="polite">
       <div class="result-topline"><div><div class="section-kicker">CLAIMLENS ANALYSIS</div><h2 id="result-heading">Verification report</h2></div><span id="verdict-badge" class="verdict-badge">ANALYSING</span></div>
-      <div id="result-error" class="error-box" hidden></div>
+      <div id="progress-panel" class="progress-panel" hidden><div class="progress-head"><div><div class="section-kicker">LIVE VERIFICATION PIPELINE</div><strong id="progress-title">Preparing analysis</strong></div><span id="progress-counter">0 / 5</span></div><div class="progress-track"><span id="progress-track-fill"></span></div><ol id="progress-steps" class="progress-steps"></ol></div><div id="result-error" class="error-box" hidden></div>
       <div id="interpretation" class="interpretation" hidden></div>
       <div id="result-content" hidden>
         <div class="result-summary"><div class="observed-block"><span class="field-label">Observed value</span><strong id="observed-value">—</strong><span id="observed-unit" class="observed-unit">—</span></div><div class="result-explanation"><span class="field-label">Assessment</span><p id="result-reason"></p><span id="result-claim" class="claim-echo"></span></div></div>
-        <div class="evidence-grid">
+        <div id="analysis-breakdown" class="analysis-breakdown" hidden></div><div class="evidence-grid">
           <div class="evidence-card"><span>Calculation</span><strong id="evidence-formula">—</strong></div>
           <div class="evidence-card"><span>Data coverage</span><strong id="evidence-coverage">—</strong></div>
           <div class="evidence-card"><span>Granularity</span><strong id="evidence-granularity">—</strong></div>
