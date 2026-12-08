@@ -80,10 +80,14 @@ The differentiation is accepted only if a controlled evaluation demonstrates tha
 
 ### 4.1 Claim intake
 
+**Primary user journey: paste the original claim and verify it.** The default interface is one natural-language text box and one verification action. Users should not have to know metric enums, Solana mint addresses, date boundaries, operators or tolerances.
+
+ClaimLens extracts the asset mention, metric, claimed value, timeframe, comparison and scope; resolves ticker symbols against CoinGecko's Solana onchain search; and automatically constructs the internal structured claim. A confirmation is shown only when the token match is genuinely ambiguous or the statement is underspecified. The structured claim endpoint remains available for API clients and internal testing.
+
 Users can submit:
 
 - Plain text containing one or more market claims.
-- A single structured claim through a guided form.
+- A structured claim through the API or an advanced/internal workflow.
 - A batch of claims pasted together.
 - A URL or supported document containing market claims (future capability; ingestion must respect source access, copyright and platform terms).
 - Claims submitted programmatically through the API or agent interface.
