@@ -357,4 +357,4 @@ export default {
   },
 };
 
-export { assessCoverage, evaluateOperator, sumVolume, calculatePriceReturn, calculateVolumeChange, calculateRelativeReturn };
+export { assessCoverage, evaluateOperator, sumVolume, calculatePriceReturn, calculateVolumeChange, calculateRelativeReturn, extractWindow, extractTextClaims };
