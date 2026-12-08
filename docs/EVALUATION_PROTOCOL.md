@@ -26,7 +26,7 @@ This is an acceptance test for interpretation and workflow, not an assertion tha
 ### Ranking correctness requirements
 
 1. **Bounded universe disclosure:** The current discovery method reads the first three pages of CoinGecko's Solana top-pools endpoint (up to 60 pools before token deduplication). This is a sampled cohort, not every Solana token.
-2. **Consistent observations:** All ranked assets must use the same completed UTC window, daily granularity, USD denomination and return formula.
+2. **Consistent observations:** All ranked assets must use the same completed UTC return window, daily granularity, USD denomination and return formula. For an N-day close-to-close return ending on the last completed UTC date, retrieve N+1 daily candles: the prior day's close is the baseline, followed by the N completed days.
 3. **Pool scope:** Token OHLCV comes from the token's most liquid tracked pool; it is not an aggregate across all pools or venues. Disclose this in every result.
 4. **Coverage discipline:** Exclude assets with incomplete daily histories from definitive ranking. Never substitute missing data with zero or treat missing data as proof of underperformance.
 5. **Target membership:** Explicitly state whether the requested target appears in the discovered cohort. If absent, return an unverifiable/not-in-cohort result rather than claiming it ranked last.
