@@ -38,11 +38,11 @@ The Cloudflare Worker will own the API, CoinGecko integration and deterministic 
 
 - [x] Full product specification defined in Notion
 - [x] Public GitHub repository created
-- [ ] Product and MVP documentation committed
+- [x] Product and MVP documentation committed
 - [ ] CoinGecko endpoint access and limits validated
-- [ ] Cloudflare Worker scaffold
-- [ ] Deterministic claim engine
-- [ ] Evidence report flow
+- [x] Cloudflare Worker scaffold deployed to Cloudflare
+- [x] Initial deterministic claim-verification API implemented (needs live endpoint testing)
+- [x] D1 report persistence schema applied
 - [ ] Labelled evaluation set and correctness tests
 - [ ] Frontend and end-to-end demo
 
