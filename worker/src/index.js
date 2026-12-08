@@ -105,16 +105,26 @@ function assessCoverage(candles, from, to) {
   const fromSec = Math.floor(from.getTime() / 1000);
   const toSec = Math.floor(to.getTime() / 1000);
   const expectedDays = Math.round((toSec - fromSec) / day) + 1;
-  const timestamps = new Set(candles.map((c) => c.timestamp));
+  const timestamps = new Set();
+  const duplicateIntervals = [];
+  for (const candle of candles) {
+    if (timestamps.has(candle.timestamp)) {
+      duplicateIntervals.push(new Date(candle.timestamp * 1000).toISOString().slice(0, 10));
+    }
+    timestamps.add(candle.timestamp);
+  }
   const missingIntervals = [];
   for (let i = 0; i < expectedDays; i += 1) {
     const expectedTimestamp = fromSec + i * day;
     if (!timestamps.has(expectedTimestamp)) missingIntervals.push(new Date(expectedTimestamp * 1000).toISOString().slice(0, 10));
   }
-  if (missingIntervals.length) {
-    return { complete: false, expectedDays, returnedCandles: candles.length, missingIntervals, reason: "One or more requested daily candles are missing; incomplete coverage cannot support a definitive verdict." };
+  if (duplicateIntervals.length) {
+    return { complete: false, expectedDays, returnedCandles: candles.length, missingIntervals, duplicateIntervals, reason: "Duplicate daily candles were returned; ambiguous coverage cannot support a definitive verdict." };
   }
-  return { complete: true, expectedDays, returnedCandles: candles.length, missingIntervals: [] };
+  if (missingIntervals.length) {
+    return { complete: false, expectedDays, returnedCandles: candles.length, missingIntervals, duplicateIntervals, reason: "One or more requested daily candles are missing; incomplete coverage cannot support a definitive verdict." };
+  }
+  return { complete: true, expectedDays, returnedCandles: candles.length, missingIntervals, duplicateIntervals };
 }
 
 function sumVolume(candles) {
