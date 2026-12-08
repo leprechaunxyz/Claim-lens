@@ -118,3 +118,16 @@ input::placeholder { color: #59667c; }
   .footer { padding: 20px 18px 25px; align-items: flex-start; flex-direction: column; }
   .footer-right { gap: 11px; }
 }
+
+
+/* Natural-language claim workspace */
+#claim-text{width:100%;min-height:150px;resize:vertical;padding:18px;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:14px;background:rgba(7,12,22,.72);color:inherit;font:500 15px/1.65 Manrope, sans-serif;outline:none}
+#claim-text:focus{border-color:#8d8cff;box-shadow:0 0 0 3px rgba(141,140,255,.12)}
+#claim-text::placeholder{color:rgba(220,225,245,.38)}
+.interpretation{margin:0 0 20px;padding:20px 22px;border:1px solid rgba(139,137,255,.28);border-radius:16px;background:rgba(101,99,190,.08);color:#dce0f2;line-height:1.65}
+.interpretation p{margin:8px 0 0}.interpretation .claim-echo{color:#fff;font-weight:700}
+.token-confirm{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:18px 0}
+.token-confirm select{width:100%;padding:12px;border-radius:10px;background:#111a2b;color:#fff;border:1px solid rgba(255,255,255,.16)}
+.confirm-assets{margin-top:4px}
+.verify-button:disabled{opacity:.6;cursor:wait}
+@media(max-width:640px){.hero h1{font-size:clamp(42px,12vw,64px)}.form-footer{gap:16px;align-items:stretch;flex-direction:column}.form-footer .verify-button{width:100%}.topbar-right>span:not(.status-dot){display:none}.interpretation{padding:16px}}
