@@ -31,11 +31,11 @@ function validateClaim(input) {
   if (!["price_return", "volume_change", "relative_return"].includes(metric)) {
     throw new Error("metric must be price_return, volume_change, or relative_return.");
   }
-  if (!asset || asset.network !== "solana" || typeof asset.address !== "string" || !asset.address.trim()) {
-    throw new Error("asset must include network: 'solana' and a non-empty Solana token mint address.");
+  if (!asset || asset.network !== "solana" || typeof asset.address !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(asset.address.trim())) {
+    throw new Error("asset must include network: 'solana' and a valid base58 Solana mint address.");
   }
-  if (metric === "relative_return" && (!comparisonAsset || comparisonAsset.network !== "solana" || typeof comparisonAsset.address !== "string" || !comparisonAsset.address.trim())) {
-    throw new Error("relative_return requires comparisonAsset with a Solana token mint address.");
+  if (metric === "relative_return" && (!comparisonAsset || comparisonAsset.network !== "solana" || typeof comparisonAsset.address !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(comparisonAsset.address.trim()))) {
+    throw new Error("relative_return requires a valid base58 Solana comparison mint address.");
   }
   if (typeof claimedValue !== "number" || !Number.isFinite(claimedValue)) throw new Error("claimedValue must be a finite number.");
   if (!["gt", "gte", "lt", "lte", "eq"].includes(operator)) throw new Error("operator must be gt, gte, lt, lte, or eq.");
@@ -121,8 +121,29 @@ function sumVolume(candles) {
   return candles.reduce((sum, candle) => sum + candle.volume, 0);
 }
 
-function meanClose(candles) {
-  return candles.reduce((sum, candle) => sum + candle.close, 0) / candles.length;
+function calculatePriceReturn(candles) {
+  if (!Array.isArray(candles) || candles.length < 2) return null;
+  const first = candles[0].close;
+  const last = candles[candles.length - 1].close;
+  if (!(first > 0) || !(last > 0)) return null;
+  return ((last / first) - 1) * 100;
+}
+
+function calculateVolumeChange(previous, current) {
+  const previousVolume = sumVolume(previous);
+  if (!(previousVolume > 0)) return null;
+  return ((sumVolume(current) / previousVolume) - 1) * 100;
+}
+
+function calculateRelativeReturn(asset, benchmark) {
+  if (!Array.isArray(asset) || !Array.isArray(benchmark) || asset.length < 2 || benchmark.length < 2) return null;
+  const firstA = asset[0], lastA = asset[asset.length - 1];
+  const firstB = benchmark[0], lastB = benchmark[benchmark.length - 1];
+  if (firstA.timestamp !== firstB.timestamp || lastA.timestamp !== lastB.timestamp) return null;
+  if (!(firstA.close > 0) || !(lastA.close > 0) || !(firstB.close > 0) || !(lastB.close > 0)) return null;
+  const returnA = ((lastA.close / firstA.close) - 1) * 100;
+  const returnB = ((lastB.close / firstB.close) - 1) * 100;
+  return { returnA, returnB, spread: returnA - returnB };
 }
 
 function evaluateOperator(observed, claimed, operator, tolerance) {
@@ -149,8 +170,8 @@ async function verifyClaim(env, input) {
     const coverage = assessCoverage(candles, claim.from, claim.to);
     if (!coverage.complete) return { verdict: "UNVERIFIABLE", reason: coverage.reason, evidence: { ...evidence, coverage, returnedCandles: candles.length } };
     const first = candles[0], last = candles[candles.length - 1];
-    if (first.close <= 0 || last.close <= 0) return { verdict: "UNVERIFIABLE", reason: "The starting or ending close is zero or invalid; return cannot be calculated.", evidence };
-    observedValue = ((last.close / first.close) - 1) * 100;
+    observedValue = calculatePriceReturn(candles);
+    if (observedValue === null) return { verdict: "UNVERIFIABLE", reason: "The starting or ending close is zero or invalid; return cannot be calculated.", evidence };
     formula = "((last daily close / first daily close) - 1) × 100";
     evidence = { ...evidence, coverage, assetMint: claim.asset.address, startCloseUsd: first.close, endCloseUsd: last.close, startCandle: first.timestamp, endCandle: last.timestamp };
   } else if (claim.metric === "volume_change") {
@@ -166,8 +187,8 @@ async function verifyClaim(env, input) {
       return { verdict: "UNVERIFIABLE", reason: "Both equal-length periods need adequate daily OHLCV coverage.", evidence: { ...evidence, previousCoverage, currentCoverage, assetMint: claim.asset.address } };
     }
     const previousVolume = sumVolume(previous), currentVolume = sumVolume(current);
-    if (previousVolume <= 0) return { verdict: "UNVERIFIABLE", reason: "The comparison period has zero or invalid reported volume.", evidence };
-    observedValue = ((currentVolume / previousVolume) - 1) * 100;
+    observedValue = calculateVolumeChange(previous, current);
+    if (observedValue === null) return { verdict: "UNVERIFIABLE", reason: "The comparison period has zero or invalid reported volume.", evidence };
     formula = "((sum of current-period daily OHLCV volume / sum of prior equal-length daily OHLCV volume) - 1) × 100";
     evidence = { ...evidence, assetMint: claim.asset.address, previousVolumeUsd: previousVolume, currentVolumeUsd: currentVolume, previousCoverage, currentCoverage, previousPeriod: { from: previousFrom.toISOString(), to: previousTo.toISOString() }, currentPeriod: { from: claim.from.toISOString(), to: claim.to.toISOString() } };
   } else {
@@ -180,17 +201,13 @@ async function verifyClaim(env, input) {
     if (!coverageA.complete || !coverageB.complete) {
       return { verdict: "UNVERIFIABLE", reason: "Both Solana tokens need adequate OHLCV coverage for the same interval.", evidence: { ...evidence, assetMint: claim.asset.address, comparisonMint: claim.comparisonAsset.address, coverageA, coverageB } };
     }
-    if (a[0].close <= 0 || b[0].close <= 0 || a[a.length - 1].close <= 0 || b[b.length - 1].close <= 0) {
-      return { verdict: "UNVERIFIABLE", reason: "One of the starting or ending closes is zero or invalid; relative return cannot be calculated.", evidence };
+    const relative = calculateRelativeReturn(a, b);
+    if (!relative) {
+      return { verdict: "UNVERIFIABLE", reason: "The two assets do not have valid, matching start and end candle timestamps; relative returns cannot be compared safely.", evidence: { ...evidence, coverageA, coverageB, firstTimestampA: a[0]?.timestamp, firstTimestampB: b[0]?.timestamp, lastTimestampA: a[a.length - 1]?.timestamp, lastTimestampB: b[b.length - 1]?.timestamp } };
     }
-    const firstA = a[0], lastA = a[a.length - 1];
-    const firstB = b[0], lastB = b[b.length - 1];
-    if (firstA.timestamp !== firstB.timestamp || lastA.timestamp !== lastB.timestamp) {
-      return { verdict: "UNVERIFIABLE", reason: "The two assets do not have matching start and end candle timestamps; relative returns cannot be compared safely.", evidence: { ...evidence, coverageA, coverageB, firstTimestampA: firstA.timestamp, firstTimestampB: firstB.timestamp, lastTimestampA: lastA.timestamp, lastTimestampB: lastB.timestamp } };
-    }
-    const returnA = ((lastA.close / firstA.close) - 1) * 100;
-    const returnB = ((lastB.close / firstB.close) - 1) * 100;
-    observedValue = returnA - returnB;
+    const returnA = relative.returnA;
+    const returnB = relative.returnB;
+    observedValue = relative.spread;
     formula = "asset return (%) - comparison asset return (%)";
     evidence = { ...evidence, assetMint: claim.asset.address, comparisonMint: claim.comparisonAsset.address, assetReturnPct: returnA, comparisonReturnPct: returnB, coverageA, coverageB };
   }
@@ -248,4 +265,4 @@ export default {
   },
 };
 
-export { assessCoverage, evaluateOperator, sumVolume };
+export { assessCoverage, evaluateOperator, sumVolume, calculatePriceReturn, calculateVolumeChange, calculateRelativeReturn };
