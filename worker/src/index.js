@@ -439,7 +439,9 @@ async function runSolanaRanking(env, plan, onProgress=()=>{}) {
 async function verifyTextClaim(env,text,onProgress = () => {}) {
   if(!env.COINGECKO_API_KEY) { const e=new Error("CoinGecko API key is not configured."); e.status=503; throw e; }
   onProgress({stage:"interpretation",status:"running",label:"Interpreting the statement",detail:"Extracting token references, metric, claimed percentage and timeframe."});
-  const parsed=extractTextClaims(text);\n  onProgress({stage:"interpretation",status:"complete",label:"Analysis plan created",detail:parsed.intent+" · "+parsed.metric+" · "+parsed.windowDays+" completed UTC days ("+parsed.windowProvenance+" timeframe)."});\n  if(parsed.intent==="rank_assets") return runSolanaRanking(env,parsed,onProgress);
+  const parsed=extractTextClaims(text);
+  onProgress({stage:"interpretation",status:"complete",label:"Analysis plan created",detail:parsed.intent+" · "+parsed.metric+" · "+parsed.windowDays+" completed UTC days ("+parsed.windowProvenance+" timeframe)."});
+  if(parsed.intent==="rank_assets") return runSolanaRanking(env,parsed,onProgress);
   onProgress({stage:"interpretation",status:"complete",label:"Claim interpreted",detail:parsed.metric.replaceAll("_"," ")+" · "+parsed.windowDays+" daily periods · "+parsed.symbols.map(s=>"$"+s).join(" vs ")});
   onProgress({stage:"asset_resolution",status:"running",label:"Resolving Solana assets",detail:"Checking ticker symbols against CoinGecko token records."});
   const resolved=await Promise.all(parsed.symbols.map(s=>searchSolanaToken(env,s,onProgress)));
