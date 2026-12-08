@@ -1,4 +1,4 @@
-name: ClaimLens Worker tests
+name: ClaimLens Worker and intent-engine tests
 
 on:
   push:
