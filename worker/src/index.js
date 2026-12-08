@@ -178,7 +178,10 @@ async function verifyClaim(env, input, onProgress = () => {}) {
   if (claim.metric === "price_return") {
     onProgress({stage:"market_data",status:"running",label:"Retrieving daily price history",detail:"Requesting CoinGecko OHLCV candles for the selected Solana token."});
     const candles = await fetchTokenCandles(env, claim.asset.address, claim.from, claim.to);
+    onProgress({stage:"market_data",status:"complete",label:"Daily price history retrieved",detail:candles.length+" daily candles returned for the requested window."});
+    onProgress({stage:"coverage",status:"running",label:"Auditing daily coverage",detail:"Checking expected dates, missing intervals and duplicate candles."});
     const coverage = assessCoverage(candles, claim.from, claim.to);
+    onProgress({stage:"coverage",status:coverage.complete?"complete":"blocked",label:coverage.complete?"Daily coverage complete":"Daily coverage incomplete",detail:coverage.complete?"Every expected daily candle is present.":coverage.reason});
     if (!coverage.complete) return { verdict: "UNVERIFIABLE", reason: coverage.reason, evidence: { ...evidence, coverage, returnedCandles: candles.length } };
     const first = candles[0], last = candles[candles.length - 1];
     observedValue = calculatePriceReturn(candles);
@@ -193,8 +196,11 @@ async function verifyClaim(env, input, onProgress = () => {}) {
       fetchTokenCandles(env, claim.asset.address, previousFrom, previousTo),
       fetchTokenCandles(env, claim.asset.address, claim.from, claim.to),
     ]);
+    onProgress({stage:"market_data",status:"complete",label:"Both volume windows retrieved",detail:"Retrieved "+previous.length+" prior-period and "+current.length+" claim-period daily candles."});
+    onProgress({stage:"coverage",status:"running",label:"Auditing both volume windows",detail:"Checking complete daily coverage for each equal-length period."});
     const previousCoverage = assessCoverage(previous, previousFrom, previousTo);
     const currentCoverage = assessCoverage(current, claim.from, claim.to);
+    onProgress({stage:"coverage",status:previousCoverage.complete&&currentCoverage.complete?"complete":"blocked",label:previousCoverage.complete&&currentCoverage.complete?"Both periods have complete coverage":"Volume comparison coverage incomplete",detail:"Prior period: "+previousCoverage.returnedCandles+"/"+previousCoverage.expectedDays+"; claim period: "+currentCoverage.returnedCandles+"/"+currentCoverage.expectedDays+"."});
     if (!previousCoverage.complete || !currentCoverage.complete) {
       return { verdict: "UNVERIFIABLE", reason: "Both equal-length periods need adequate daily OHLCV coverage.", evidence: { ...evidence, previousCoverage, currentCoverage, assetMint: claim.asset.address } };
     }
@@ -209,8 +215,11 @@ async function verifyClaim(env, input, onProgress = () => {}) {
       fetchTokenCandles(env, claim.asset.address, claim.from, claim.to),
       fetchTokenCandles(env, claim.comparisonAsset.address, claim.from, claim.to),
     ]);
+    onProgress({stage:"market_data",status:"complete",label:"Both asset histories retrieved",detail:"Retrieved "+a.length+" and "+b.length+" daily candles for the same comparison window."});
+    onProgress({stage:"coverage",status:"running",label:"Auditing aligned asset coverage",detail:"Checking complete daily candles and matching comparison boundaries."});
     const coverageA = assessCoverage(a, claim.from, claim.to);
     const coverageB = assessCoverage(b, claim.from, claim.to);
+    onProgress({stage:"coverage",status:coverageA.complete&&coverageB.complete?"complete":"blocked",label:coverageA.complete&&coverageB.complete?"Both assets have complete coverage":"Asset coverage incomplete",detail:"Asset A: "+coverageA.returnedCandles+"/"+coverageA.expectedDays+"; asset B: "+coverageB.returnedCandles+"/"+coverageB.expectedDays+"."});
     if (!coverageA.complete || !coverageB.complete) {
       return { verdict: "UNVERIFIABLE", reason: "Both Solana tokens need adequate OHLCV coverage for the same interval.", evidence: { ...evidence, assetMint: claim.asset.address, comparisonMint: claim.comparisonAsset.address, coverageA, coverageB } };
     }
@@ -225,6 +234,7 @@ async function verifyClaim(env, input, onProgress = () => {}) {
     evidence = { ...evidence, assetMint: claim.asset.address, comparisonMint: claim.comparisonAsset.address, assetReturnPct: returnA, comparisonReturnPct: returnB, coverageA, coverageB };
   }
 
+  onProgress({stage:"adjudication",status:"running",label:"Calculating the observed result",detail:"Applying the documented formula and comparing the result with the submitted threshold."});
   const supported = evaluateOperator(observedValue, claim.claimedValue, claim.operator, claim.tolerance);
   return {
     verdict: supported ? "SUPPORTED" : "CONTRADICTED",
@@ -315,15 +325,17 @@ async function verifyTextClaim(env,text,onProgress = () => {}) {
   if(!env.COINGECKO_API_KEY) { const e=new Error("CoinGecko API key is not configured."); e.status=503; throw e; }
   onProgress({stage:"interpretation",status:"running",label:"Interpreting the statement",detail:"Extracting token references, metric, claimed percentage and timeframe."});
   const parsed=extractTextClaims(text);
+  onProgress({stage:"interpretation",status:"complete",label:"Claim interpreted",detail:parsed.metric.replaceAll("_"," ")+" · "+parsed.windowDays+" daily periods · "+parsed.symbols.map(s=>"$"+s).join(" vs ")});
   onProgress({stage:"asset_resolution",status:"running",label:"Resolving Solana assets",detail:"Checking ticker symbols against CoinGecko token records."});
   const resolved=await Promise.all(parsed.symbols.map(s=>searchSolanaToken(env,s,onProgress)));
   const candidates=resolved.map((items,i)=>({symbol:parsed.symbols[i],matches:items}));
+  onProgress({stage:"asset_resolution",status:"complete",label:"Token search complete",detail:candidates.map(c=>"$"+c.symbol+": "+c.matches.length+" candidate(s)").join(" · ")});
   const unresolved=candidates.filter(c=>c.matches.length!==1);
   if(unresolved.length) { onProgress({stage:"asset_resolution",status:"blocked",label:"Token confirmation required",detail:"At least one ticker matches zero or multiple Solana token identities."}); return {status:"needs_confirmation",originalClaim:parsed.originalClaim,interpretation:parsed,candidates,reason:"A ticker must resolve to exactly one Solana token before its market history can be checked. Choose the correct token or provide its mint address."}; }
   const assets=candidates.map(c=>({network:"solana",address:c.matches[0].address,name:c.matches[0].name,symbol:c.matches[0].symbol}));
   const claim={metric:parsed.metric,asset:assets[0],from:parsed.from,to:parsed.to,claimedValue:parsed.claimedValue,operator:parsed.operator,tolerance:parsed.tolerance};
   if(parsed.metric==="relative_return") claim.comparisonAsset=assets[1];
-  onProgress({stage:"methodology",status:"complete",label:"Claim interpretation complete",detail:"The token identity and calculation window have been resolved."});
+  onProgress({stage:"methodology",status:"complete",label:"Methodology selected",detail:parsed.metric.replaceAll("_"," ")+" · daily UTC candles · "+parsed.operator+" comparison with "+parsed.tolerance+" percentage-point tolerance."});
   const result=await verifyClaim(env,claim,onProgress);
   let reportId=null;
   try { reportId=await persistReport(env,{...claim,originalClaim:parsed.originalClaim},result); } catch(error) { console.error(JSON.stringify({event:"report_persistence_failed",message:error.message})); }
