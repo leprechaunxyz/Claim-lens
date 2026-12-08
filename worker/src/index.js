@@ -53,8 +53,8 @@ function validateClaim(input) {
   todayUtc.setUTCHours(0, 0, 0, 0);
   if (end.getTime() >= todayUtc.getTime()) throw new Error("to must be a completed UTC date; today's daily candle is not complete.");
   return {
-    metric, asset: { network: "solana", address: asset.address.trim() },
-    comparisonAsset: comparisonAsset ? { network: "solana", address: comparisonAsset.address.trim() } : null,
+    metric, asset: { network: "solana", address: asset.address.trim(), symbol: asset.symbol || null, name: asset.name || null },
+    comparisonAsset: comparisonAsset ? { network: "solana", address: comparisonAsset.address.trim(), symbol: comparisonAsset.symbol || null, name: comparisonAsset.name || null } : null,
     from: start, to: end, claimedValue, operator, tolerance,
   };
 }
@@ -176,7 +176,7 @@ async function verifyClaim(env, input, onProgress = () => {}) {
   let evidence = { source, endpointFamily: "onchain token OHLCV", network: "solana", scope, currency: "USD", granularity: "1 day" };
 
   if (claim.metric === "price_return") {
-    onProgress({stage:"market_data",status:"running",label:"Retrieving daily price history",detail:"Requesting CoinGecko OHLCV candles for the selected Solana token."});
+    onProgress({stage:"market_data",status:"running",label:"Assessing $"+(claim.asset.symbol||"token")+" price history",detail:"Requesting CoinGecko daily OHLCV candles for "+(claim.asset.name||claim.asset.symbol||"the selected Solana token")+". "});
     const candles = await fetchTokenCandles(env, claim.asset.address, claim.from, claim.to);
     onProgress({stage:"market_data",status:"complete",label:"Daily price history retrieved",detail:candles.length+" daily candles returned for the requested window."});
     onProgress({stage:"coverage",status:"running",label:"Auditing daily coverage",detail:"Checking expected dates, missing intervals and duplicate candles."});
@@ -191,7 +191,7 @@ async function verifyClaim(env, input, onProgress = () => {}) {
   } else if (claim.metric === "volume_change") {
     const previousFrom = new Date(claim.from.getTime() - inclusiveDays * dayMs);
     const previousTo = new Date(claim.from.getTime() - dayMs);
-    onProgress({stage:"market_data",status:"running",label:"Retrieving volume history",detail:"Fetching the claim period and the preceding equal-length comparison period."});
+    onProgress({stage:"market_data",status:"running",label:"Assessing $"+(claim.asset.symbol||"token")+" trading volume",detail:"Fetching the claim period and the preceding equal-length comparison period for "+(claim.asset.name||claim.asset.symbol||"the selected token")+". "});
     const [previous, current] = await Promise.all([
       fetchTokenCandles(env, claim.asset.address, previousFrom, previousTo),
       fetchTokenCandles(env, claim.asset.address, claim.from, claim.to),
@@ -210,7 +210,7 @@ async function verifyClaim(env, input, onProgress = () => {}) {
     formula = "((sum of current-period daily OHLCV volume / sum of prior equal-length daily OHLCV volume) - 1) × 100";
     evidence = { ...evidence, assetMint: claim.asset.address, previousVolumeUsd: previousVolume, currentVolumeUsd: currentVolume, previousCoverage, currentCoverage, previousPeriod: { from: previousFrom.toISOString(), to: previousTo.toISOString() }, currentPeriod: { from: claim.from.toISOString(), to: claim.to.toISOString() } };
   } else {
-    onProgress({stage:"market_data",status:"running",label:"Retrieving comparative price history",detail:"Fetching daily candles for both Solana assets over the same UTC window."});
+    onProgress({stage:"market_data",status:"running",label:"Assessing $"+(claim.asset.symbol||"asset")+" vs $"+(claim.comparisonAsset.symbol||"benchmark"),detail:"Fetching daily candles for "+(claim.asset.name||claim.asset.symbol||"the first token")+" and "+(claim.comparisonAsset.name||claim.comparisonAsset.symbol||"the comparison token")+" over the same UTC window."});
     const [a, b] = await Promise.all([
       fetchTokenCandles(env, claim.asset.address, claim.from, claim.to),
       fetchTokenCandles(env, claim.comparisonAsset.address, claim.from, claim.to),
