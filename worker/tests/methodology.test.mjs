@@ -218,7 +218,8 @@ test("text verification resolves a unique Solana ticker and returns evidence", a
   const today = new Date(); today.setUTCHours(0,0,0,0);
   const to = new Date(today); to.setUTCDate(to.getUTCDate()-1);
   const from = new Date(to); from.setUTCDate(from.getUTCDate()-6);
-  const rows = Array.from({length:7},(_,i)=>[Math.floor((from.getTime()+i*86400000)/1000),1,1,1,1,100]);
+  const baseline = new Date(from); baseline.setUTCDate(baseline.getUTCDate()-1);
+  const rows = Array.from({length:8},(_,i)=>[Math.floor((baseline.getTime()+i*86400000)/1000),1,1,1,1,100]);
   globalThis.fetch = async (url, init) => {
     const parsed = new URL(url);
     assert.equal(new Headers(init.headers).get("x-cg-pro-api-key"), "test-key");
@@ -282,7 +283,8 @@ test("streaming text verification emits real progress events before the final re
   const today=new Date();today.setUTCHours(0,0,0,0);
   const to=new Date(today);to.setUTCDate(to.getUTCDate()-1);
   const from=new Date(to);from.setUTCDate(from.getUTCDate()-6);
-  const rows=Array.from({length:7},(_,i)=>[Math.floor((from.getTime()+i*86400000)/1000),1,1,1,1,100]);
+  const baseline=new Date(from);baseline.setUTCDate(baseline.getUTCDate()-1);
+  const rows=Array.from({length:8},(_,i)=>[Math.floor((baseline.getTime()+i*86400000)/1000),1,1,1,1,100]);
   globalThis.fetch=async(url)=>{
     const parsed=new URL(url);
     if(parsed.pathname.endsWith("/onchain/search/pools"))return Response.json({data:[{relationships:{base_token:{data:{id:"solana_TestMint111111111111111111111111111111"}}}}],included:[{type:"token",id:"solana_TestMint111111111111111111111111111111",attributes:{address:"TestMint111111111111111111111111111111",symbol:"JUP",name:"Jupiter"}}]});
