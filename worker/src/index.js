@@ -410,7 +410,7 @@ async function runSolanaRanking(env, plan, onProgress=()=>{}) {
   const universe=[...map.values()];
   onProgress({stage:"universe",status:"complete",label:"Observable universe assembled",detail:universe.length+" unique token identities discovered; this is not a complete Solana token census."});
   const from=new Date(plan.from+"T00:00:00Z"),to=new Date(plan.to+"T00:00:00Z");
-  const ranked=[],excluded=[];let cursor=0;
+  const ranked=[],excluded=[];let cursor=0,fatalError=null;
   onProgress({stage:"market_data",status:"running",label:"Retrieving comparable price histories",detail:"Checking "+universe.length+" assets with a maximum of five concurrent requests."});
   const workers=Array.from({length:5},async()=>{
     while(cursor<universe.length){
@@ -421,7 +421,7 @@ async function runSolanaRanking(env, plan, onProgress=()=>{}) {
         const value=calculatePriceReturn(candles);
         if(value===null){excluded.push({symbol:token.symbol,address:token.address,reason:"invalid_price"});continue;}
         ranked.push({address:token.address,symbol:token.symbol,name:token.name,returnPct:Number(value.toFixed(6)),coverage});
-      }catch(error){excluded.push({symbol:token.symbol,address:token.address,reason:error.code||"data_fetch_failed"});}
+      }catch(error){if(["COINGECKO_ACCESS_DENIED","COINGECKO_RATE_LIMITED","COINGECKO_NETWORK_ERROR"].includes(error.code))fatalError=fatalError||error;excluded.push({symbol:token.symbol,address:token.address,reason:error.code||"data_fetch_failed"});}
     }
   });
   await Promise.all(workers);
