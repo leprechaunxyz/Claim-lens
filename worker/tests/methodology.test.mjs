@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assessCoverage, evaluateOperator, sumVolume, calculatePriceReturn, calculateVolumeChange, calculateRelativeReturn } from "../src/index.js";
+import { assessCoverage, evaluateOperator, sumVolume, calculatePriceReturn, calculateVolumeChange, calculateRelativeReturn, extractWindow, extractTextClaims } from "../src/index.js";
 
 const day = 24 * 60 * 60;
 const at = (date) => Math.floor(new Date(date + "T00:00:00Z").getTime() / 1000);
@@ -160,4 +160,35 @@ test("verification endpoint refuses a valid claim when the server key is absent"
   const body = await response.json();
   assert.equal(response.status, 503);
   assert.equal(body.error, "COINGECKO_API_KEY_NOT_CONFIGURED");
+});
+
+
+test("natural-language parser extracts ticker, metric, percentage and seven-day window", () => {
+  const parsed = extractTextClaims("$JUP gained 20% over the last 7 days.");
+  assert.equal(parsed.metric, "price_return");
+  assert.deepEqual(parsed.symbols, ["JUP"]);
+  assert.equal(parsed.claimedValue, 20);
+  assert.equal(parsed.windowDays, 7);
+  assert.equal(parsed.operator, "eq");
+  assert.match(parsed.from, /^\\d{4}-\\d{2}-\\d{2}$/);
+  assert.match(parsed.to, /^\\d{4}-\\d{2}-\\d{2}$/);
+});
+
+test("natural-language parser recognises volume-change claims", () => {
+  const parsed = extractTextClaims("$WIF trading volume increased by 35% over the last 30 days.");
+  assert.equal(parsed.metric, "volume_change");
+  assert.deepEqual(parsed.symbols, ["WIF"]);
+  assert.equal(parsed.claimedValue, 35);
+  assert.equal(parsed.windowDays, 30);
+});
+
+test("natural-language parser recognises relative-performance claims", () => {
+  const parsed = extractTextClaims("$JUP outperformed $SOL by 5% over the last 7 days.");
+  assert.equal(parsed.metric, "relative_return");
+  assert.deepEqual(parsed.symbols, ["JUP", "SOL"]);
+  assert.equal(parsed.claimedValue, 5);
+});
+
+test("natural-language parser refuses claims without an explicit timeframe", () => {
+  assert.throws(() => extractTextClaims("$JUP gained 20%."), /couldn't identify a supported timeframe/);
 });
