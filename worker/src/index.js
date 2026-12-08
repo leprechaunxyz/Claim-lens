@@ -298,6 +298,7 @@ function extractTextClaims(text) {
   if(!symbols.length) throw new Error("I couldn't identify a token ticker. Include its symbol, for example $JUP.");
   const percentMatches=[...text.matchAll(/(-?\d+(?:\.\d+)?)\s*(?:%|percent|per cent)(?![a-z])/gi)];
   if(!percentMatches.length) throw new Error("I found the token and timeframe, but couldn't identify a numeric percentage claim.");
+  if(percentMatches.length>1) throw new Error("This version verifies one numeric assertion per paste. Separate a statement with multiple percentages into individual claims so each gets its own evidence report.");
   const lower=text.toLowerCase();
   const metric=/volume|trading activity/i.test(text)?"volume_change":/outperform|outperformed|versus|\bvs\.?\b/i.test(text)?"relative_return":"price_return";
   if(metric==="relative_return"&&symbols.length<2) throw new Error("This comparison claim needs two identifiable token tickers.");
