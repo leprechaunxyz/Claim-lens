@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assessCoverage, evaluateOperator, sumVolume, calculatePriceReturn, calculateVolumeChange, calculateRelativeReturn, extractWindow, extractTextClaims, fetchTopSolanaTokens } from "../src/index.js";
+import { assessCoverage, evaluateOperator, sumVolume, calculatePriceReturn, calculateVolumeChange, calculateRelativeReturn, extractWindow, extractTextClaims, fetchTopSolanaTokens, sortRanking } from "../src/index.js";
 
 const day = 24 * 60 * 60;
 const at = (date) => Math.floor(new Date(date + "T00:00:00Z").getTime() / 1000);
@@ -376,4 +376,15 @@ test("ranking intent accepts an explicit Solana mint address", () => {
   assert.equal(parsed.intent,"rank_assets");
   assert.deepEqual(parsed.symbols,[mint]);
   assert.equal(parsed.windowDays,7);
+});
+
+
+test("ranking uses full-precision returns and deterministic mint-address tie breaks", () => {
+  const rows = [
+    { address: "MintC", returnPct: 1.0000002 },
+    { address: "MintB", returnPct: 1.0000001 },
+    { address: "MintA", returnPct: 1.0000001 },
+  ];
+  assert.deepEqual(sortRanking(rows, "desc").map((row) => row.address), ["MintC", "MintA", "MintB"]);
+  assert.deepEqual(sortRanking(rows, "asc").map((row) => row.address), ["MintA", "MintB", "MintC"]);
 });
