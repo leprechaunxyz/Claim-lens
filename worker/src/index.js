@@ -432,7 +432,7 @@ export default {
       if (length > 8_192) return json({ error: "REQUEST_TOO_LARGE", message: "Claim text must be 8 KB or smaller." }, 413);
       let body; try { body = await request.json(); } catch { return json({ error: "INVALID_JSON", message: "Request body must be valid JSON." }, 400); }
       try { return json(await verifyTextClaim(env, body.text)); }
-      catch (error) { return json({ error: error.code || "CLAIM_PARSING_FAILED", message: error.message }, error.status || 422); }
+      catch (error) { return json({ error: error.code || "CLAIM_PARSING_FAILED", message: error.message, providerStatus: error.providerStatus || undefined }, error.status || 422); }
     }
     if (request.method === "POST" && url.pathname === "/v1/claims/verify") {
       const length = Number(request.headers.get("content-length") || 0);
