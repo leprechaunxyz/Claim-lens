@@ -562,3 +562,22 @@ These are targets to test, not results to claim in advance.
 - Development pipeline: GPT/coding agent → GitHub → Cloudflare-first development → Vercel frontend deployment.
 - Competitive position: promising differentiation hypothesis; not yet proven.
 - Implementation status: approved to begin, with competitive and data validation continuing as release gates.
+
+## 15. Intent-driven analysis (product direction)
+
+ClaimLens is an intent-driven market analysis system, not a rigid sentence-template checker. Natural-language input is evidence of user intent; translate it into an analysis plan rather than rejecting it because a timeframe, metric, comparison universe or threshold was omitted.
+
+### Interpretation contract
+Every request produces a typed analysis plan containing: user intent (verify, rank, compare, explain, explore or monitor); entities and resolution confidence; metric candidates; universe or benchmark; timeframe; explicit inputs versus inferred/defaulted parameters; data requirements and feasibility; and adjustable controls.
+
+### Missing information and defaults
+Missing parameters are not automatic parser errors. Infer a sensible default when safe, disclose it, and let the user change it. Ask only when no defensible default exists or ambiguity materially changes the result. Reports distinguish explicit inputs, inferred values, defaults and unresolved ambiguity.
+
+### Analysis plans, not hard-coded sentence families
+Select workflows from intent and available data. Initial workflows include price performance, volume and liquidity analysis, relative performance, top-performer ranking and market-cap comparisons. Ranking requires a disclosed eligible universe, common observation window, consistent metric and coverage policy. Never present a partial eligible universe as all Solana tokens.
+
+### Interactive evidence report
+Expose relevant controls (timeframe, universe, metric, benchmark and coverage criteria) and rerun when changed. Show assumptions, methodology, source, timestamps, eligible sample size, exclusions, missing-data coverage and limitations. Each adjusted configuration is reproducible.
+
+### Trust boundary
+An LLM may interpret language, propose parameters and explain findings. Deterministic code validates plans, retrieves CoinGecko data, computes metrics, checks coverage and produces numerical outputs. Never invent a result, silently change scope, or equate incomplete data with a negative finding.
