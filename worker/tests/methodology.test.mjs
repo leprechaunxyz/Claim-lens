@@ -189,8 +189,27 @@ test("natural-language parser recognises relative-performance claims", () => {
   assert.equal(parsed.claimedValue, 5);
 });
 
-test("natural-language parser refuses claims without an explicit timeframe", () => {
-  assert.throws(() => extractTextClaims("$JUP gained 20%."), /couldn't identify a supported timeframe/);
+test("intent interpreter defaults timeframe and understands Sol by name", () => {
+  const parsed=extractTextClaims("Sol is the best performing token on Solana.");
+  assert.equal(parsed.intent,"rank_assets");
+  assert.equal(parsed.metric,"price_return");
+  assert.deepEqual(parsed.symbols,["SOL"]);
+  assert.equal(parsed.windowDays,7);
+  assert.equal(parsed.windowProvenance,"default");
+  assert.equal(parsed.claimedValue,null);
+  assert.equal(parsed.universe.scope,"top_pools_by_24h_volume");
+});
+test("ranking intent honours explicit timeframe and worst-performer direction", () => {
+  const parsed=extractTextClaims("Is SOL the worst performing token on Solana over the last 30 days?");
+  assert.equal(parsed.direction,"asc");
+  assert.equal(parsed.windowDays,30);
+  assert.equal(parsed.windowProvenance,"explicit");
+});
+test("numeric claims also receive a disclosed default timeframe", () => {
+  const parsed=extractTextClaims("$JUP gained 20%.");
+  assert.equal(parsed.intent,"evaluate_claim");
+  assert.equal(parsed.windowDays,7);
+  assert.equal(parsed.windowProvenance,"default");
 });
 
 
