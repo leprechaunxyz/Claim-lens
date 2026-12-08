@@ -408,7 +408,8 @@ async function runSolanaRanking(env, plan, onProgress=()=>{}) {
   onProgress({stage:"asset_resolution",status:"complete",label:"Target token resolved",detail:target.name+" ($"+target.symbol+") identified."});
   onProgress({stage:"universe",status:"running",label:"Building the comparison universe",detail:"Reading three CoinGecko Solana top-pool pages sorted by 24-hour USD volume."});
   const discovered=await fetchTopSolanaTokens(env,plan.universe.poolPages);
-  const map=new Map(discovered.map(t=>[t.address,t]));map.set(target.address,target);
+  const map=new Map(discovered.map(t=>[t.address,t]));
+  const targetDiscovered=map.has(target.address);
   const universe=[...map.values()];
   onProgress({stage:"universe",status:"complete",label:"Observable universe assembled",detail:universe.length+" unique token identities discovered; this is not a complete Solana token census."});
   const from=new Date(plan.from+"T00:00:00Z"),to=new Date(plan.to+"T00:00:00Z");
