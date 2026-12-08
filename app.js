@@ -93,6 +93,13 @@ form.addEventListener("submit",async event=>{
   try{
     const data=await streamVerify(text);
     if(data.status==="needs_confirmation"){showResolution(data);return;}
+    if(data.status==="ranked"){
+      const p=data.interpretation;interpretation.hidden=false;interpretation.replaceChildren();
+      const kicker=document.createElement("div");kicker.className="section-kicker";kicker.textContent="WHAT I UNDERSTOOD";interpretation.append(kicker);
+      const quote=document.createElement("p");quote.className="claim-echo";quote.textContent=data.originalClaim;interpretation.append(quote);
+      const summary=document.createElement("p");summary.textContent="Ranking "+p.asset.name+" ($"+p.asset.symbol+") by percentage price return over "+p.windowDays+" completed UTC days. Comparison set: CoinGecko top-pool sample.";interpretation.append(summary);
+      renderRanking(data.result,p);return;
+    }
     if(data.status!=="verified")throw new Error("The claim could not be interpreted safely.");
     const p=data.interpretation;
     interpretation.hidden=false;
