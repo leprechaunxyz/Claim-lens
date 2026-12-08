@@ -102,6 +102,106 @@ form.addEventListener("submit",async event=>{
   try{
     const data=await streamVerify(text);
     if(data.status==="needs_confirmation"){showResolution(data);return;}
+    if(data.status==="ranked"){
+      const p=data.interpretation;interpretation.hidden=false;
+      interpretation.innerHTML='<div class="section-kicker">WHAT I UNDERSTOOD</div><p class="claim-echo">'+esc(data.originalClaim)+'</p><p>Ranking <strong>'+esc(p.asset.name)+' (
+    const p=data.interpretation;
+    interpretation.hidden=false;
+    interpretation.innerHTML='<div class="section-kicker">WHAT I UNDERSTOOD</div><p class="claim-echo">'+esc(data.originalClaim)+'</p><p>Identified <strong>'+esc(p.assets.map(a=>a.name+" ($"+a.symbol+")").join(" vs "))+'</strong> · <strong>'+esc(p.metric.replaceAll("_"," "))+'</strong> · <strong>'+p.windowDays+' days</strong> · claimed <strong>'+p.claimedValue+'%</strong>.</p>';
+    renderResult(data.result,p);
+  }catch(e){fail(e.message||"Unable to reach ClaimLens. Try again.");}
+  finally{verifyButton.disabled=false;verifyButton.querySelector("span:first-child").textContent="Verify this claim";}
+});+esc(p.asset.symbol)+')</strong> by percentage price return over <strong>'+p.windowDays+' completed UTC days</strong>. Universe: disclosed CoinGecko top-pool sample.</p>';
+      renderRanking(data.result,p);return;
+    }
+    if(data.status!=="verified")throw new Error("The claim could not be interpreted safely.");
+    const p=data.interpretation;
+    interpretation.hidden=false;
+    interpretation.innerHTML='<div class="section-kicker">WHAT I UNDERSTOOD</div><p class="claim-echo">'+esc(data.originalClaim)+'</p><p>Identified <strong>'+esc(p.assets.map(a=>a.name+" ($"+a.symbol+")").join(" vs "))+'</strong> · <strong>'+esc(p.metric.replaceAll("_"," "))+'</strong> · <strong>'+p.windowDays+' days</strong> · claimed <strong>'+p.claimedValue+'%</strong>.</p>';
+    renderResult(data.result,p);
+  }catch(e){fail(e.message||"Unable to reach ClaimLens. Try again.");}
+  finally{verifyButton.disabled=false;verifyButton.querySelector("span:first-child").textContent="Verify this claim";}
+});+esc(r.symbol)+'</small></td><td class="'+(r.returnPct>=0?"positive":"negative")+'">'+(r.returnPct>0?"+":"")+fmt(r.returnPct)+'%</td></tr>').join("")+'</tbody></table></div><p class="ranking-scope">'+esc(u.scope||"")+'</p>';
+  document.querySelector("#ranking-days").value=String(plan.windowDays||7);
+  document.querySelector("#rerank-button").addEventListener("click",async()=>{
+    const days=Number(document.querySelector("#ranking-days").value);start();
+    try{const next=await streamVerify((plan.asset?.symbol||plan.symbols[0])+" best performing token on Solana over the last "+days+" days");if(next.status!=="ranked")throw new Error(next.reason||"Ranking could not be rerun.");const p=next.interpretation;interpretation.innerHTML='<div class="section-kicker">WHAT I UNDERSTOOD</div><p class="claim-echo">'+esc(next.originalClaim)+'</p><p>Ranking <strong>'+esc(p.asset.name)+' (
+  const choices=data.candidates||[];
+  const unavailable=choices.filter(c=>!c.matches.length);
+  if(unavailable.length){fail("I couldn't resolve "+unavailable.map(c=>"$"+c.symbol).join(", ")+" to a supported Solana token in CoinGecko. Try including the exact token name or mint address.");return;}
+  const selects=choices.map((c,i)=>{
+    const options=c.matches.map((m,j)=>'<option value="'+j+'" '+(c.matches.length===1?"selected":"")+'>'+esc(m.name)+" ($"+esc(m.symbol)+") · "+esc(m.address.slice(0,6))+"…"+esc(m.address.slice(-5))+"</option>").join("");
+    return '<label class="field"><span class="field-label">Confirm $'+esc(c.symbol)+(c.matches.length===1?" · matched":" · choose the right token")+'</span><select data-token-index="'+i+'">'+options+'</select></label>';
+  }).join("");
+  interpretation.hidden=false;
+  interpretation.innerHTML='<div class="section-kicker">WHAT I UNDERSTOOD</div><p class="claim-echo">'+esc(data.originalClaim)+'</p><p>Detected <strong>'+esc(data.interpretation.metric.replaceAll("_"," "))+'</strong> over <strong>'+data.interpretation.windowDays+' days</strong>, with a claimed value of <strong>'+data.interpretation.claimedValue+'%</strong>.</p><div class="token-confirm">'+selects+'</div><button class="verify-button confirm-assets" id="confirm-assets"><span>Confirm token and verify</span><span class="button-arrow">↗</span></button>';
+  document.querySelector("#confirm-assets").addEventListener("click",async()=>{
+    const assets=choices.map((c,i)=>c.matches[Number(document.querySelector('[data-token-index="'+i+'"]').value)]);
+    const p=data.interpretation;
+    const claim={metric:p.metric,asset:{network:"solana",address:assets[0].address},from:p.from,to:p.to,claimedValue:p.claimedValue,operator:p.operator,tolerance:p.tolerance};
+    if(p.metric==="relative_return")claim.comparisonAsset={network:"solana",address:assets[1].address};
+    document.querySelector("#confirm-assets").disabled=true;
+    try{const verified=await post("/v1/claims/verify",claim);interpretation.innerHTML='<div class="section-kicker">WHAT I UNDERSTOOD</div><p class="claim-echo">'+esc(data.originalClaim)+'</p><p>Resolved <strong>'+esc(assets.map(a=>a.name+" ($"+a.symbol+")").join(" vs "))+'</strong> · <strong>'+esc(p.metric.replaceAll("_"," "))+'</strong> · <strong>'+p.windowDays+' days</strong> · claimed <strong>'+p.claimedValue+'%</strong>.</p>';renderResult(verified,claim);}
+    catch(e){fail(e.message);}
+    finally{document.querySelector("#confirm-assets")?.removeAttribute("disabled");}
+  });
+}
+form.addEventListener("submit",async event=>{
+  event.preventDefault();const text=input.value.trim();if(!text)return;
+  start();
+  try{
+    const data=await streamVerify(text);
+    if(data.status==="needs_confirmation"){showResolution(data);return;}
+    if(data.status!=="verified")throw new Error("The claim could not be interpreted safely.");
+    const p=data.interpretation;
+    interpretation.hidden=false;
+    interpretation.innerHTML='<div class="section-kicker">WHAT I UNDERSTOOD</div><p class="claim-echo">'+esc(data.originalClaim)+'</p><p>Identified <strong>'+esc(p.assets.map(a=>a.name+" ($"+a.symbol+")").join(" vs "))+'</strong> · <strong>'+esc(p.metric.replaceAll("_"," "))+'</strong> · <strong>'+p.windowDays+' days</strong> · claimed <strong>'+p.claimedValue+'%</strong>.</p>';
+    renderResult(data.result,p);
+  }catch(e){fail(e.message||"Unable to reach ClaimLens. Try again.");}
+  finally{verifyButton.disabled=false;verifyButton.querySelector("span:first-child").textContent="Verify this claim";}
+});+esc(p.asset.symbol)+')</strong> by price return over '+days+' completed UTC days.</p>';renderRanking(next.result,p);}
+    catch(error){fail(error.message);}finally{verifyButton.disabled=false;verifyButton.querySelector("span:first-child").textContent="Verify this claim";}
+  });
+  document.querySelector("#evidence-json").textContent=JSON.stringify(result,null,2);
+}
+
+function showResolution(data){
+  const choices=data.candidates||[];
+  const unavailable=choices.filter(c=>!c.matches.length);
+  if(unavailable.length){fail("I couldn't resolve "+unavailable.map(c=>"$"+c.symbol).join(", ")+" to a supported Solana token in CoinGecko. Try including the exact token name or mint address.");return;}
+  const selects=choices.map((c,i)=>{
+    const options=c.matches.map((m,j)=>'<option value="'+j+'" '+(c.matches.length===1?"selected":"")+'>'+esc(m.name)+" ($"+esc(m.symbol)+") · "+esc(m.address.slice(0,6))+"…"+esc(m.address.slice(-5))+"</option>").join("");
+    return '<label class="field"><span class="field-label">Confirm $'+esc(c.symbol)+(c.matches.length===1?" · matched":" · choose the right token")+'</span><select data-token-index="'+i+'">'+options+'</select></label>';
+  }).join("");
+  interpretation.hidden=false;
+  interpretation.innerHTML='<div class="section-kicker">WHAT I UNDERSTOOD</div><p class="claim-echo">'+esc(data.originalClaim)+'</p><p>Detected <strong>'+esc(data.interpretation.metric.replaceAll("_"," "))+'</strong> over <strong>'+data.interpretation.windowDays+' days</strong>, with a claimed value of <strong>'+data.interpretation.claimedValue+'%</strong>.</p><div class="token-confirm">'+selects+'</div><button class="verify-button confirm-assets" id="confirm-assets"><span>Confirm token and verify</span><span class="button-arrow">↗</span></button>';
+  document.querySelector("#confirm-assets").addEventListener("click",async()=>{
+    const assets=choices.map((c,i)=>c.matches[Number(document.querySelector('[data-token-index="'+i+'"]').value)]);
+    const p=data.interpretation;
+    const claim={metric:p.metric,asset:{network:"solana",address:assets[0].address},from:p.from,to:p.to,claimedValue:p.claimedValue,operator:p.operator,tolerance:p.tolerance};
+    if(p.metric==="relative_return")claim.comparisonAsset={network:"solana",address:assets[1].address};
+    document.querySelector("#confirm-assets").disabled=true;
+    try{const verified=await post("/v1/claims/verify",claim);interpretation.innerHTML='<div class="section-kicker">WHAT I UNDERSTOOD</div><p class="claim-echo">'+esc(data.originalClaim)+'</p><p>Resolved <strong>'+esc(assets.map(a=>a.name+" ($"+a.symbol+")").join(" vs "))+'</strong> · <strong>'+esc(p.metric.replaceAll("_"," "))+'</strong> · <strong>'+p.windowDays+' days</strong> · claimed <strong>'+p.claimedValue+'%</strong>.</p>';renderResult(verified,claim);}
+    catch(e){fail(e.message);}
+    finally{document.querySelector("#confirm-assets")?.removeAttribute("disabled");}
+  });
+}
+form.addEventListener("submit",async event=>{
+  event.preventDefault();const text=input.value.trim();if(!text)return;
+  start();
+  try{
+    const data=await streamVerify(text);
+    if(data.status==="needs_confirmation"){showResolution(data);return;}
+    if(data.status!=="verified")throw new Error("The claim could not be interpreted safely.");
+    const p=data.interpretation;
+    interpretation.hidden=false;
+    interpretation.innerHTML='<div class="section-kicker">WHAT I UNDERSTOOD</div><p class="claim-echo">'+esc(data.originalClaim)+'</p><p>Identified <strong>'+esc(p.assets.map(a=>a.name+" ($"+a.symbol+")").join(" vs "))+'</strong> · <strong>'+esc(p.metric.replaceAll("_"," "))+'</strong> · <strong>'+p.windowDays+' days</strong> · claimed <strong>'+p.claimedValue+'%</strong>.</p>';
+    renderResult(data.result,p);
+  }catch(e){fail(e.message||"Unable to reach ClaimLens. Try again.");}
+  finally{verifyButton.disabled=false;verifyButton.querySelector("span:first-child").textContent="Verify this claim";}
+});+esc(p.asset.symbol)+')</strong> by percentage price return over <strong>'+p.windowDays+' completed UTC days</strong>. Comparison set: CoinGecko top-pool sample.</p>';
+      renderRanking(data.result,p);return;
+    }
     if(data.status!=="verified")throw new Error("The claim could not be interpreted safely.");
     const p=data.interpretation;
     interpretation.hidden=false;
