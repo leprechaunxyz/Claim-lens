@@ -164,7 +164,7 @@ function evaluateOperator(observed, claimed, operator, tolerance) {
   return Math.abs(observed - claimed) <= tolerance;
 }
 
-async function verifyClaim(env, input) {
+async function verifyClaim(env, input, onProgress = () => {}) {
   const claim = validateClaim(input);
   const durationMs = claim.to.getTime() - claim.from.getTime();
   const dayMs = 24 * 60 * 60 * 1000;
@@ -176,6 +176,7 @@ async function verifyClaim(env, input) {
   let evidence = { source, endpointFamily: "onchain token OHLCV", network: "solana", scope, currency: "USD", granularity: "1 day" };
 
   if (claim.metric === "price_return") {
+    onProgress({stage:"market_data",status:"running",label:"Retrieving daily price history",detail:"Requesting CoinGecko OHLCV candles for the selected Solana token."});
     const candles = await fetchTokenCandles(env, claim.asset.address, claim.from, claim.to);
     const coverage = assessCoverage(candles, claim.from, claim.to);
     if (!coverage.complete) return { verdict: "UNVERIFIABLE", reason: coverage.reason, evidence: { ...evidence, coverage, returnedCandles: candles.length } };
@@ -187,6 +188,7 @@ async function verifyClaim(env, input) {
   } else if (claim.metric === "volume_change") {
     const previousFrom = new Date(claim.from.getTime() - inclusiveDays * dayMs);
     const previousTo = new Date(claim.from.getTime() - dayMs);
+    onProgress({stage:"market_data",status:"running",label:"Retrieving volume history",detail:"Fetching the claim period and the preceding equal-length comparison period."});
     const [previous, current] = await Promise.all([
       fetchTokenCandles(env, claim.asset.address, previousFrom, previousTo),
       fetchTokenCandles(env, claim.asset.address, claim.from, claim.to),
@@ -202,6 +204,7 @@ async function verifyClaim(env, input) {
     formula = "((sum of current-period daily OHLCV volume / sum of prior equal-length daily OHLCV volume) - 1) × 100";
     evidence = { ...evidence, assetMint: claim.asset.address, previousVolumeUsd: previousVolume, currentVolumeUsd: currentVolume, previousCoverage, currentCoverage, previousPeriod: { from: previousFrom.toISOString(), to: previousTo.toISOString() }, currentPeriod: { from: claim.from.toISOString(), to: claim.to.toISOString() } };
   } else {
+    onProgress({stage:"market_data",status:"running",label:"Retrieving comparative price history",detail:"Fetching daily candles for both Solana assets over the same UTC window."});
     const [a, b] = await Promise.all([
       fetchTokenCandles(env, claim.asset.address, claim.from, claim.to),
       fetchTokenCandles(env, claim.comparisonAsset.address, claim.from, claim.to),
@@ -270,12 +273,13 @@ function extractSymbols(text) {
   if (found.length) return [...new Set(found)];
   return [...new Set([...text.matchAll(/\b([A-Z][A-Z0-9]{1,9})\b/g)].map(m=>m[1]).filter(s=>!STOP_SYMBOLS.has(s)))];
 }
-async function searchSolanaToken(env, symbol) {
+async function searchSolanaToken(env, symbol, onProgress = () => {}) {
   const base=(env.COINGECKO_API_BASE||API_BASE_DEFAULT).replace(/\/$/,"");
   const url=new URL(base+"/onchain/search/pools");
   url.searchParams.set("query",symbol); url.searchParams.set("network","solana"); url.searchParams.set("include","base_token,quote_token");
+  onProgress({stage:"asset_resolution",status:"running",label:"Resolving $"+symbol,detail:"Searching CoinGecko Onchain for matching Solana token identities."});
   const response=await fetch(url,{headers:{accept:"application/json","x-cg-pro-api-key":env.COINGECKO_API_KEY}});
-  if(!response.ok) throw new Error("CoinGecko token search is temporarily unavailable.");
+  if(!response.ok) { const e=new Error("CoinGecko token search failed (HTTP "+response.status+")."); e.code="COINGECKO_SEARCH_FAILED"; e.status=response.status===429?503:502; e.providerStatus=response.status; throw e; }
   const payload=await response.json();
   const tokens=new Map();
   for(const pool of payload?.data||[]) {
@@ -307,19 +311,23 @@ function extractTextClaims(text) {
   const tolerance=operator==="eq"?1:0.5;
   return {metric,symbols:symbols.slice(0,2),from:window.from,to:window.to,claimedValue:amount,operator,tolerance,windowDays:window.days,originalClaim:text.trim()};
 }
-async function verifyTextClaim(env,text) {
+async function verifyTextClaim(env,text,onProgress = () => {}) {
   if(!env.COINGECKO_API_KEY) { const e=new Error("CoinGecko API key is not configured."); e.status=503; throw e; }
+  onProgress({stage:"interpretation",status:"running",label:"Interpreting the statement",detail:"Extracting token references, metric, claimed percentage and timeframe."});
   const parsed=extractTextClaims(text);
-  const resolved=await Promise.all(parsed.symbols.map(s=>searchSolanaToken(env,s)));
+  onProgress({stage:"asset_resolution",status:"running",label:"Resolving Solana assets",detail:"Checking ticker symbols against CoinGecko token records."});
+  const resolved=await Promise.all(parsed.symbols.map(s=>searchSolanaToken(env,s,onProgress)));
   const candidates=resolved.map((items,i)=>({symbol:parsed.symbols[i],matches:items}));
   const unresolved=candidates.filter(c=>c.matches.length!==1);
-  if(unresolved.length) return {status:"needs_confirmation",originalClaim:parsed.originalClaim,interpretation:parsed,candidates,reason:"A ticker must resolve to exactly one Solana token before its market history can be checked. Choose the correct token or provide its mint address."};
+  if(unresolved.length) { onProgress({stage:"asset_resolution",status:"blocked",label:"Token confirmation required",detail:"At least one ticker matches zero or multiple Solana token identities."}); return {status:"needs_confirmation",originalClaim:parsed.originalClaim,interpretation:parsed,candidates,reason:"A ticker must resolve to exactly one Solana token before its market history can be checked. Choose the correct token or provide its mint address."}; }
   const assets=candidates.map(c=>({network:"solana",address:c.matches[0].address,name:c.matches[0].name,symbol:c.matches[0].symbol}));
   const claim={metric:parsed.metric,asset:assets[0],from:parsed.from,to:parsed.to,claimedValue:parsed.claimedValue,operator:parsed.operator,tolerance:parsed.tolerance};
   if(parsed.metric==="relative_return") claim.comparisonAsset=assets[1];
-  const result=await verifyClaim(env,claim);
+  onProgress({stage:"methodology",status:"complete",label:"Claim interpretation complete",detail:"The token identity and calculation window have been resolved."});
+  const result=await verifyClaim(env,claim,onProgress);
   let reportId=null;
   try { reportId=await persistReport(env,{...claim,originalClaim:parsed.originalClaim},result); } catch(error) { console.error(JSON.stringify({event:"report_persistence_failed",message:error.message})); }
+  onProgress({stage:"adjudication",status:"complete",label:"Verdict calculated",detail:"The observed value has been compared with the submitted claim and tolerance."});
   return {status:"verified",originalClaim:parsed.originalClaim,interpretation:{...parsed,assets},result:{...result,reportId}};
 }
 
@@ -329,6 +337,33 @@ export default {
     if (request.method === "OPTIONS") return json({ ok: true });
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "claimlens-api", version: METHOD_VERSION, databaseConfigured: Boolean(env.DB), coingeckoKeyConfigured: Boolean(env.COINGECKO_API_KEY) });
+    }
+    if (request.method === "POST" && url.pathname === "/v1/claims/verify-text/stream") {
+      const length = Number(request.headers.get("content-length") || 0);
+      if (length > 8_192) return json({ error: "REQUEST_TOO_LARGE", message: "Claim text must be 8 KB or smaller." }, 413);
+      let body; try { body = await request.json(); } catch { return json({ error: "INVALID_JSON", message: "Request body must be valid JSON." }, 400); }
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream({
+        start(controller) {
+          const send = (event, data) => controller.enqueue(encoder.encode("event: " + event + "\\ndata: " + JSON.stringify(data) + "\\n\\n"));
+          (async () => {
+            try {
+              const result = await verifyTextClaim(env, body.text, (progress) => send("progress", progress));
+              send("result", result);
+            } catch (error) {
+              send("failure", { error: error.code || "CLAIM_PARSING_FAILED", message: error.message, providerStatus: error.providerStatus || null });
+            } finally { controller.close(); }
+          })();
+        }
+      });
+      return new Response(stream, { headers: {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache, no-transform",
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "GET, POST, OPTIONS",
+        "access-control-allow-headers": "content-type",
+        "x-accel-buffering": "no"
+      }});
     }
     if (request.method === "POST" && url.pathname === "/v1/claims/verify-text") {
       const length = Number(request.headers.get("content-length") || 0);
