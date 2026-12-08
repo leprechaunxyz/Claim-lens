@@ -70,6 +70,17 @@ function showResolution(data){
   const choices=data.candidates||[];
   const unavailable=choices.filter(c=>!c.matches.length);
   if(unavailable.length){fail("I couldn't resolve "+unavailable.map(c=>"$"+c.symbol).join(", ")+" to a supported Solana token in CoinGecko. Try including the exact token name or mint address.");return;}
+  if(data.interpretation?.intent==="rank_assets"){
+    const p=data.interpretation,candidates=choices[0]?.matches||[];
+    interpretation.hidden=false;interpretation.replaceChildren();
+    const note=document.createElement("p");note.textContent="Several Solana tokens match "+p.symbols[0]+". Choose the exact token to continue.";interpretation.append(note);
+    const select=document.createElement("select");
+    for(const item of candidates){const option=document.createElement("option");option.value=item.address;option.textContent=item.name+" ($"+item.symbol+") · "+item.address.slice(0,6)+"…"+item.address.slice(-5);select.append(option);}
+    interpretation.append(select);
+    const button=document.createElement("button");button.className="verify-button";button.type="button";button.textContent="Use this token and rank";interpretation.append(button);
+    button.addEventListener("click",async()=>{button.disabled=true;start();try{const days=p.windowDays||7;const next=await streamVerify(select.value+" best performing token on Solana over the last "+days+" days");if(next.status!=="ranked")throw new Error(next.reason||"Token resolution did not complete.");const plan=next.interpretation;interpretation.replaceChildren();const summary=document.createElement("p");summary.textContent="Ranking "+plan.asset.name+" ($"+plan.asset.symbol+") over "+days+" completed UTC days.";interpretation.append(summary);renderRanking(next.result,plan);}catch(error){fail(error.message);}finally{button.disabled=false;verifyButton.disabled=false;verifyButton.querySelector("span:first-child").textContent="Verify this claim";}});
+    return;
+  }
   const selects=choices.map((c,i)=>{
     const options=c.matches.map((m,j)=>'<option value="'+j+'" '+(c.matches.length===1?"selected":"")+'>'+esc(m.name)+" ($"+esc(m.symbol)+") · "+esc(m.address.slice(0,6))+"…"+esc(m.address.slice(-5))+"</option>").join("");
     return '<label class="field"><span class="field-label">Confirm $'+esc(c.symbol)+(c.matches.length===1?" · matched":" · choose the right token")+'</span><select data-token-index="'+i+'">'+options+'</select></label>';
