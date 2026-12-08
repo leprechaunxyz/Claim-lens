@@ -2,11 +2,41 @@
 
 ## Purpose
 
-Build an auditable evaluation set for the MVP's three supported claim families. This document separates deterministic unit-test fixtures from live CoinGecko observations so synthetic values are never presented as market data.
+Evaluate ClaimLens as an intent-driven Solana market-analysis system. Keep deterministic unit fixtures, live provider smoke tests and independently labelled evaluation cases separate. Synthetic values must never be presented as market observations.
 
-## Asset universe
+## Primary evaluation: natural-language ranking intent
 
-The initial candidate universe contains ten Solana mint addresses. Mint identity is address-based; symbols and names are labels only.
+The primary acceptance case is:
+
+> “SOL is the best performing token on Solana.”
+
+Expected interpretation:
+- Intent: rank eligible Solana tokens by price performance.
+- Target: SOL, resolved by mint identity rather than ticker text alone.
+- Universe: tokens discovered from the documented CoinGecko Solana top-pools cohort.
+- Metric: percentage price return.
+- Timeframe: last 7 completed UTC days when omitted.
+- Granularity: daily candles.
+- Currency: USD.
+- Result: ranked list with target membership, cohort size, exclusions, coverage and methodology.
+- Controls: user can change timeframe and rerun.
+
+This is an acceptance test for interpretation and workflow, not an assertion that SOL is currently the top performer. If SOL resolves ambiguously (for example, native SOL versus wrapped SOL), the system must surface the ambiguity rather than silently choose.
+
+### Ranking correctness requirements
+
+1. **Bounded universe disclosure:** The current discovery method reads the first three pages of CoinGecko's Solana top-pools endpoint (up to 60 pools before token deduplication). This is a sampled cohort, not every Solana token.
+2. **Consistent observations:** All ranked assets must use the same completed UTC window, daily granularity, USD denomination and return formula.
+3. **Pool scope:** Token OHLCV comes from the token's most liquid tracked pool; it is not an aggregate across all pools or venues. Disclose this in every result.
+4. **Coverage discipline:** Exclude assets with incomplete daily histories from definitive ranking. Never substitute missing data with zero or treat missing data as proof of underperformance.
+5. **Target membership:** Explicitly state whether the requested target appears in the discovered cohort. If absent, return an unverifiable/not-in-cohort result rather than claiming it ranked last.
+6. **Reproducibility:** Persist the cohort, ranking rows, timeframe, formula, retrieval timestamp, source endpoint family and exclusions in report evidence.
+7. **Stable ordering:** Sort by unrounded computed return; use a deterministic secondary key (mint address) for ties. Display precision must not alter rank order.
+8. **Snapshot semantics:** Record when the top-pools cohort was discovered. A rerun is a new market-data and cohort snapshot, not a historical guarantee of what the universe contained earlier.
+
+## Candidate Solana assets
+
+The initial candidate set below can support targeted smoke/evaluation coverage. Mint identity is address-based; symbols and names are labels only.
 
 | Asset | Mint address |
 | --- | --- |
@@ -21,49 +51,48 @@ The initial candidate universe contains ten Solana mint addresses. Mint identity
 | RAY | 4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R |
 | WLFI | WLFinEv6ypjkczcS83FZqFpgFZYwQXutRbxGe7oC16g |
 
-Address reference used for this initial candidate list: [Solscanner's Solana token mint reference](https://solscanner.org/solana-token-addresses). Cross-check token identity against the [Solana Explorer token verification guidance](https://solana.com/developers/docs/tokens/how-to-verify-a-token) and issuer documentation where available before using an asset in a published evaluation result. This list is a candidate universe, not a guarantee that every token has complete CoinGecko OHLCV history.
+This is a candidate list, not a guarantee that each asset is in the current top-pools cohort or has complete CoinGecko OHLCV history. Cross-check mint identity against authoritative token and issuer references before publishing an evaluation result.
 
-## Dataset composition target
+## Ranking evaluation dataset target
 
-Minimum target: **30 labelled claim cases across at least 10 distinct Solana assets**.
+Build at least **30 independently reviewed natural-language ranking cases** across at least **10 distinct Solana assets**. Include:
+- Different target tokens and common aliases/tickers.
+- Explicit timeframes (7, 14, 30 days) and omitted timeframes.
+- Ranking phrasing variants (best performing, strongest return, top gainer, outperforming).
+- Ambiguous symbols and native/wrapped asset collisions.
+- Targets present in the sampled cohort and targets absent from it.
+- Complete and incomplete OHLCV coverage.
+- Empty/invalid requests and unsupported intent types.
+- Timeframe changes followed by reruns.
 
-- 10 price_return cases, distributed across the candidate assets.
-- 10 volume_change cases, distributed across the candidate assets.
-- 10 relative_return cases, using aligned asset pairs drawn from the candidate universe.
-- Include both SUPPORTED and CONTRADICTED outcomes where the selected data supports them.
-- Include UNVERIFIABLE cases for genuine missing or sparse coverage; do not relabel these as contradictions.
-- Keep the evaluation period to completed UTC daily candles and within the API's 180-day request limit.
+Each case must record the raw user statement, expected intent, expected resolved mint or ambiguity, expected metric, expected timeframe/default, expected cohort semantics, expected outcome and reviewer notes. For quantitative correctness, independently recompute returns from the raw CoinGecko candles used by the service. Do not use ClaimLens's own verdict as the sole label.
 
-## Required fields per live case
+## Legacy quantitative verification coverage
 
-Each row in the eventual machine-readable dataset must include:
+The Worker also retains three deterministic verification families:
+- `price_return`: first-to-last daily close return over an inclusive UTC date range.
+- `volume_change`: summed USD-denominated daily OHLCV volume versus the immediately preceding equal-length period.
+- `relative_return`: percentage-point spread between two token returns over the same aligned daily window.
 
-- Stable case ID and creation timestamp.
-- Claim family, Solana mint address(es), UTC window, operator, claimed value and tolerance.
-- CoinGecko endpoint family and retrieval timestamp.
-- Raw observed value returned by the deployed verifier.
-- Expected verdict and independent expected calculation.
-- Coverage metadata, including expected and returned candles and missing intervals.
-- Selected-pool scope disclosure.
-- Label provenance and reviewer notes.
-
-A case is not labelled merely by copying ClaimLens's verdict. The expected value must be independently recomputed from the returned OHLCV candles using the documented formula. Preserve the raw candle response or an appropriately licensed evidence reference so the calculation can be reproduced.
-
-## Labeling rules
-
-- SUPPORTED: independently calculated observation satisfies the submitted operator and tolerance.
-- CONTRADICTED: complete, valid data independently demonstrates that the submitted condition is false.
-- UNVERIFIABLE: incomplete coverage, invalid boundaries, missing baseline, or other insufficient evidence prevents a defensible determination.
-- Do not use synthetic fixtures as live evaluation examples.
-- Do not infer a market claim from a token's symbol or narrative; every claim must be quantitative and address-bound.
+The earlier 30-case target (10 cases per family across 10 assets) remains useful as a secondary benchmark, but it is separate from the primary natural-language ranking evaluation. For every case, store the mint address(es), UTC interval, operator, claimed value, tolerance, endpoint family, retrieval timestamp, raw observation, independently calculated expected value, candle coverage, pool scope and label provenance.
 
 ## Separate test layers
 
-1. **Unit fixtures:** synthetic candle arrays used only to test arithmetic, date coverage, duplicate timestamps, and boundary conditions.
-2. **API contract tests:** malformed JSON, oversized bodies, invalid mint addresses, invalid date windows, unsupported metrics, missing comparison assets, and missing server credentials.
-3. **Live smoke tests:** a small number of real API calls to confirm provider connectivity and D1 persistence. These are operational checks, not an independent accuracy benchmark.
-4. **Held-out evaluation set:** the 30+ independently labelled cases described above. Keep this separate from the unit fixtures and do not tune the methodology to the held-out labels.
+1. **Unit fixtures:** Synthetic candle arrays for arithmetic, ordering, UTC boundaries, missing/duplicate intervals, ties and stable sorting. Fixtures are not live market evidence.
+2. **Intent/parser tests:** Natural-language variants, entity resolution, ambiguity, defaults, timeframe overrides and unsupported requests.
+3. **API contract tests:** Malformed JSON, oversized bodies, invalid mint addresses, invalid date windows, missing credentials, provider errors and schema changes.
+4. **Live smoke tests:** Real API calls through the deployed Worker to confirm CoinGecko connectivity, response parsing and D1 persistence. These are operational checks, not an independent accuracy benchmark.
+5. **Held-out evaluation set:** The independently labelled cases above. Keep them separate from unit fixtures and do not tune methodology to held-out labels.
+
+## Labeling rules
+
+- **Correctly ranked:** Target position matches an independently recomputed ranking within the declared cohort and scope.
+- **Correctly unresolved:** Ambiguity, absence from cohort or incomplete data is surfaced without a fabricated ranking.
+- **Incorrect:** Wrong mint, wrong intent, inconsistent time window, calculation error, unstable ordering or unsupported definitive claim.
+- **Unverifiable:** Raw observations or coverage are insufficient to independently establish the expected result.
+- Do not use synthetic fixtures as live evaluation examples.
+- Do not infer a market claim from a token's symbol or narrative; quantitative results must be address-bound.
 
 ## Current status
 
-The asset candidate list and labeling protocol are established. The 30-case independently labelled live set is **not yet complete**. It must not be reported as complete until the raw observations and independent calculations have been collected and reviewed.
+The evaluation protocol and candidate asset list are established. The independently labelled 30-case live ranking set is **not yet complete**. External end-to-end provider smoke testing must also be recorded separately; deployment status and unit-test success do not establish live CoinGecko connectivity. Do not report either item as complete until the underlying evidence has been collected and reviewed.
