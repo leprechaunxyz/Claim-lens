@@ -50,7 +50,7 @@ The language interpreter proposes an analysis plan; deterministic Worker code pe
 ## Verification and tests
 
 - Frontend JavaScript syntax check passed.
-- Worker automated test suite: **30 passed, 0 failed** on the current intent-engine build.
+- Worker automated test suite: **32 passed, 0 failed** on the current intent-engine build.
 - Cloudflare Worker deployment completed with 100% traffic; the CoinGecko secret and D1 binding were preserved.
 - Cloudflare Pages production deployment completed successfully for the same source commit.
 - External live end-to-end CoinGecko ranking retrieval has **not yet been independently confirmed** from the connected execution environment. Deployment success and unit tests are not represented as proof of provider connectivity.
