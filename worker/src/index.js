@@ -226,21 +226,6 @@ export default {
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "claimlens-api", version: METHOD_VERSION, databaseConfigured: Boolean(env.DB), coingeckoKeyConfigured: Boolean(env.COINGECKO_API_KEY) });
     }
-    if (request.method === "GET" && url.pathname === "/health/coingecko-data") {
-      if (!env.COINGECKO_API_KEY) return json({ ok: false, provider: "coingecko", error: "API key is not configured." }, 503);
-      const probeMint = url.searchParams.get("mint") || "So11111111111111111111111111111111111111112";
-      if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(probeMint)) return json({ ok: false, error: "Invalid Solana mint address." }, 400);
-      const probeUrl = new URL((env.COINGECKO_API_BASE || API_BASE_DEFAULT).replace(/\/$/, "") + "/onchain/networks/solana/tokens/" + encodeURIComponent(probeMint) + "/ohlcv/day");
-      probeUrl.searchParams.set("aggregate", "1");
-      probeUrl.searchParams.set("limit", "7");
-      probeUrl.searchParams.set("currency", "usd");
-      probeUrl.searchParams.set("include_empty_intervals", "true");
-      probeUrl.searchParams.set("before_timestamp", String(Math.floor((Date.now() / 86400000) * 86400)));
-      const response = await fetch(probeUrl, { headers: { accept: "application/json", "x-cg-pro-api-key": env.COINGECKO_API_KEY } });
-      const payload = await response.json().catch(() => ({}));
-      const rows = payload?.data?.attributes?.ohlcv_list;
-      return json({ ok: response.ok, provider: "coingecko", httpStatus: response.status, mint: probeMint, topLevelKeys: Object.keys(payload || {}), dataKeys: Object.keys(payload?.data || {}), attributeKeys: Object.keys(payload?.data?.attributes || {}), candleCount: Array.isArray(rows) ? rows.length : 0, candleTimestamps: Array.isArray(rows) ? rows.map((row) => row[0]) : [], meta: payload?.meta || null, providerError: payload?.status?.error_message || null }, response.ok ? 200 : 502);
-    }
     if (request.method === "POST" && url.pathname === "/v1/claims/verify") {
       const length = Number(request.headers.get("content-length") || 0);
       if (length > 16_384) return json({ error: "REQUEST_TOO_LARGE", message: "Request body must be 16 KB or smaller." }, 413);
@@ -261,3 +246,5 @@ export default {
     return json({ error: "NOT_FOUND", message: "Route not found." }, 404);
   },
 };
+
+export { assessCoverage, evaluateOperator, sumVolume };
