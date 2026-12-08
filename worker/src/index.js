@@ -425,6 +425,7 @@ async function runSolanaRanking(env, plan, onProgress=()=>{}) {
     }
   });
   await Promise.all(workers);
+  if(fatalError)throw fatalError;
   ranked.sort((a,b)=>plan.direction==="asc"?a.returnPct-b.returnPct:b.returnPct-a.returnPct);
   const targetIndex=ranked.findIndex(x=>x.address===target.address),targetRow=targetIndex>=0?ranked[targetIndex]:null;
   const universeEvidence={discovery:"CoinGecko Solana top pools sorted by 24-hour USD volume",pages:plan.universe.poolPages,poolsPerPage:20,discoveredTokens:universe.length,rankedTokens:ranked.length,excludedTokens:excluded.length,scope:"Tokens returned in the first three pages of CoinGecko Solana top pools; not all Solana tokens."};
