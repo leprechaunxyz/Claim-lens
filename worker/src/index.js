@@ -252,7 +252,7 @@ const STOP_SYMBOLS = new Set(["THE","AND","FOR","OVER","LAST","DAYS","DAY","WEEK
 function extractWindow(text) {
   const match = text.match(/(?:last|past|over the last|over the past)\s+(\d{1,3})\s*(day|days|d|week|weeks|w|month|months|mo)\b/i)
     || text.match(/\b(7|14|30|60|90)\s*(day|days|d|week|weeks|w|month|months|mo)\b/i);
-  if (!match && !/\\b(last|past)\\s+(week|month)\\b/i.test(text)) return null;
+  if (!match && !/\b(last|past)\s+(week|month)\b/i.test(text)) return null;
   let days = 7;
   if (match) {
     const n = Number(match[1]);
