@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assessCoverage, evaluateOperator, sumVolume, calculatePriceReturn, calculateVolumeChange, calculateRelativeReturn, extractWindow, extractTextClaims } from "../src/index.js";
+import { assessCoverage, evaluateOperator, sumVolume, calculatePriceReturn, calculateVolumeChange, calculateRelativeReturn, extractWindow, extractTextClaims, fetchTopSolanaTokens } from "../src/index.js";
 
 const day = 24 * 60 * 60;
 const at = (date) => Math.floor(new Date(date + "T00:00:00Z").getTime() / 1000);
@@ -342,4 +342,29 @@ test("CoinGecko OHLCV provider errors preserve status and actionable error code"
     assert.equal(body.error, "COINGECKO_RATE_LIMITED");
     assert.match(body.message, /Rate limit exceeded/);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test("Solana ranking universe uses CoinGecko top pools and deduplicates token mints", async () => {
+  const originalFetch=globalThis.fetch;
+  const mintA="So11111111111111111111111111111111111111112";
+  const mintB="11111111111111111111111111111111";
+  const calls=[];
+  globalThis.fetch=async(url)=>{
+    const parsed=new URL(url);calls.push(parsed);
+    assert.equal(parsed.pathname,"/api/v3/onchain/networks/solana/pools");
+    assert.equal(parsed.searchParams.get("include"),"base_token,quote_token");
+    assert.equal(parsed.searchParams.get("sort"),"h24_volume_usd_desc");
+    return Response.json({data:[{type:"pool",id:"pool-"+parsed.searchParams.get("page")}],included:[
+      {type:"token",id:"solana_"+mintA,attributes:{address:mintA,symbol:"SOL",name:"Wrapped SOL"}},
+      {type:"token",id:"solana_"+mintB,attributes:{address:mintB,symbol:"USD",name:"USD Token"}}
+    ]});
+  };
+  try{
+    const tokens=await fetchTopSolanaTokens({COINGECKO_API_KEY:"test-key",COINGECKO_API_BASE:"https://example.test/api/v3"},3);
+    assert.equal(calls.length,3);
+    assert.deepEqual(calls.map(x=>x.searchParams.get("page")),["1","2","3"]);
+    assert.equal(tokens.length,2);
+    assert.deepEqual(tokens.map(x=>x.symbol),["SOL","USD"]);
+  }finally{globalThis.fetch=originalFetch;}
 });
