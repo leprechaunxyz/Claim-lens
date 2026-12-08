@@ -35,6 +35,8 @@ The live application supports three deterministic claim families:
 
 The primary UI is a single paste-claim box. The natural-language parser currently supports percentage-based price-return, volume-change and relative-return statements with explicit daily timeframes. Ticker matches are resolved against Solana tokens; ambiguous matches require confirmation. The structured `/v1/claims/verify` endpoint remains available for programmatic use. Missing daily candles prevent a definitive supported/contradicted result.
 
+Verification uses a streamed Server-Sent Events endpoint (`/v1/claims/verify-text/stream`) so the UI can show actual backend stages: claim interpretation, Solana asset resolution, methodology selection, CoinGecko history retrieval, coverage audit and deterministic adjudication. This is not a simulated loading animation; each stage is emitted by the Worker as it runs. Provider errors include a diagnostic message and HTTP status where available.
+
 ### Data scope
 
 The CoinGecko token OHLCV endpoint selects the token's most liquid tracked pool. It is not an aggregate across all pools or venues. This limitation is disclosed in every result. Some mint addresses may have short or incomplete tracked-pool history and will correctly return UNVERIFIABLE.
@@ -61,7 +63,7 @@ npm test
 - Cloudflare Pages temporarily hosts the static frontend during development.
 - Cloudflare Worker owns the CoinGecko API integration, validation, deterministic calculations and report persistence.
 - D1 stores report metadata and evidence.
-- The frontend calls the Worker directly; no CoinGecko credential is sent to the browser.
+- The frontend calls the Worker directly using streamed progress events; no CoinGecko credential is sent to the browser.
 - Vercel is reserved for the final product deployment.
 
 ## Data attribution and security
