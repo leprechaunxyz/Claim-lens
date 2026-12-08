@@ -1,55 +1,61 @@
 # ClaimLens
 
-**Verify crypto-market claims against data. Show the evidence.**
+**Turn natural-language market statements into inspectable, reproducible market analysis.**
 
-ClaimLens is a CoinGecko-powered, Solana-first market-claim verification and evidence platform. It turns quantified statements about crypto assets and markets into reproducible, source-linked assessments.
+ClaimLens is a CoinGecko-powered, Solana-first market analytics and evidence platform. A user states an idea in ordinary language; ClaimLens interprets the intent, resolves the relevant asset or universe, selects a disclosed methodology and timeframe, retrieves market data, and returns an auditable result.
 
-A user pastes the original natural-language statement. ClaimLens extracts the metric, percentage, timeframe and token references; resolves ticker symbols against CoinGecko's Solana onchain search; checks ambiguity; retrieves token OHLCV; applies deterministic calculations; and returns a verdict with an inspectable evidence trail. Manual mint entry and metric/date forms are not the primary user journey.
+The product is intent-driven rather than template-driven. For example, “SOL is the best performing token on Solana” is interpreted as a request to rank eligible Solana assets by price return. If no period is supplied, the current default is the last **7 completed UTC days**. The selected period can be changed and rerun.
 
-> **Core promise:** Turn “trust this market claim” into “inspect the data and reproduce the calculation.”
+> **Core promise:** Say what you want to know. Inspect how ClaimLens interpreted it, what data it used, and how it reached the result.
 
-## Live application — Cloudflare staging
+## Live application
 
 - Frontend: https://claimlens.pages.dev
 - API: https://claimlens-api.leprechaunxyz.workers.dev
 - API health: https://claimlens-api.leprechaunxyz.workers.dev/health
 
-The frontend and API remain on Cloudflare during active development. Vercel is reserved for the final product deployment.
-
-## Product documentation
-
-- [Full product specification](docs/PRODUCT_SPEC.md)
-- [MVP targets — hackathon delivery](docs/MVP_TARGETS.md)
-- [Architecture and implementation plan](docs/ARCHITECTURE.md)
-- [CoinGecko × Superteam hackathon brief](docs/HACKATHON_BRIEF.md)
-- [CoinGecko Analyst access restrictions](docs/COINGECKO_ACCESS.md)
-- [Evaluation protocol and multi-asset test plan](docs/EVALUATION_PROTOCOL.md)
+The active development environment is Cloudflare Pages + Workers + D1. Vercel is reserved for final product deployment.
 
 ## Current MVP
 
-The live application supports three deterministic claim families:
+### Intent-driven Solana ranking
 
-1. `price_return` — first-to-last daily close return over an inclusive UTC date range.
-2. `volume_change` — summed USD-denominated daily OHLCV volume versus the immediately preceding equal-length period.
-3. `relative_return` — percentage-point spread between two token returns over the same aligned daily window.
+The current primary workflow:
+1. Accepts a natural-language market statement.
+2. Interprets ranking intent and resolves the target token against CoinGecko Onchain data.
+3. Uses the last 7 completed UTC days when no timeframe is specified.
+4. Discovers a bounded cohort from the first three pages of CoinGecko's Solana top-pools endpoint (up to 60 pools before token deduplication).
+5. Uses daily USD OHLCV from the most-liquid tracked pool per token.
+6. Calculates comparable price returns over the same UTC window and ranks eligible tokens.
+7. Discloses the cohort scope, target membership, exclusions, data coverage, formula, source and retrieval context.
+8. Lets users change the timeframe (7, 14, 30, 60 or 90 days) and rerun.
 
-The primary UI is a single paste-claim box. The natural-language parser currently supports percentage-based price-return, volume-change and relative-return statements with explicit daily timeframes. Ticker matches are resolved against Solana tokens; ambiguous matches require confirmation. The structured `/v1/claims/verify` endpoint remains available for programmatic use. Missing daily candles prevent a definitive supported/contradicted result.
+The cohort is **not the complete Solana token universe**. Results are described as rankings among eligible tokens analysed. Tokens without sufficient daily history are excluded from ranking and disclosed; missing coverage is not treated as evidence of poor performance.
 
-Verification uses a streamed Server-Sent Events endpoint (`/v1/claims/verify-text/stream`) so the UI can show actual backend stages: claim interpretation, Solana asset resolution, methodology selection, CoinGecko history retrieval, coverage audit and deterministic adjudication. This is not a simulated loading animation; each stage is emitted by the Worker as it runs. Provider errors include a diagnostic message and HTTP status where available.
+### Other supported analysis
 
-### Data scope
+The Worker retains deterministic verification for:
+- `price_return` — first-to-last daily close return over an inclusive UTC date range.
+- `volume_change` — summed USD-denominated daily OHLCV volume versus the immediately preceding equal-length period.
+- `relative_return` — percentage-point spread between two token returns over the same aligned daily window.
 
-The CoinGecko token OHLCV endpoint selects the token's most liquid tracked pool. It is not an aggregate across all pools or venues. This limitation is disclosed in every result. Some mint addresses may have short or incomplete tracked-pool history and will correctly return UNVERIFIABLE.
+The structured `/v1/claims/verify` endpoint remains available. Natural-language analysis is exposed through `/v1/claims/verify-text` and the streamed `/v1/claims/verify-text/stream` endpoint.
+
+## Data scope and methodology
+
+CoinGecko Onchain token OHLCV is sourced from each token's most liquid tracked pool. It is **not** an aggregation across every pool or venue. The ranking universe is discovered from a bounded snapshot of top Solana pools, not every token on Solana. Daily candles are aligned to completed UTC dates. Incomplete histories are excluded from definitive ranking claims.
+
+The language interpreter proposes an analysis plan; deterministic Worker code performs provider retrieval, coverage checks, calculations and ranking. User-visible evidence distinguishes inferred parameters and defaults from known data and limitations.
 
 ## Verification and tests
 
-- Live API smoke tests passed for all three claim families using JUP and WIF Solana mint addresses.
-- Live tests confirmed complete seven-candle coverage for the tested window and persisted evidence report IDs in D1.
-- Baseline Worker methodology tests: 10 passing before the latest coverage/API edge-case additions.
-- Six additional coverage and API contract tests have been added; automated CI verification is pending.
-- Frontend JavaScript syntax check: passed.
+- Frontend JavaScript syntax check passed.
+- Worker automated test suite: **30 passed, 0 failed** on the current intent-engine build.
+- Cloudflare Worker deployment completed with 100% traffic; the CoinGecko secret and D1 binding were preserved.
+- Cloudflare Pages production deployment completed successfully for the same source commit.
+- External live end-to-end CoinGecko ranking retrieval has **not yet been independently confirmed** from the connected execution environment. Deployment success and unit tests are not represented as proof of provider connectivity.
 
-Run the Worker unit tests:
+Run Worker unit tests:
 
 ```bash
 cd worker
@@ -60,21 +66,28 @@ npm test
 
 **GitHub source → Cloudflare Pages frontend + Cloudflare Worker API + D1.**
 
-- Cloudflare Pages temporarily hosts the static frontend during development.
-- Cloudflare Worker owns the CoinGecko API integration, validation, deterministic calculations and report persistence.
-- D1 stores report metadata and evidence.
-- The frontend calls the Worker directly using streamed progress events; no CoinGecko credential is sent to the browser.
-- Vercel is reserved for the final product deployment.
+- Cloudflare Pages hosts the frontend.
+- Cloudflare Worker owns intent interpretation, validation, CoinGecko API integration, deterministic calculations and report persistence.
+- D1 stores report metadata and evidence, including ranking rows.
+- The CoinGecko credential remains server-side as the Worker secret `COINGECKO_API_KEY`; it is never sent to the browser.
 
 ## Data attribution and security
 
-- The interface displays **“Data by CoinGecko API”**.
-- The CoinGecko API key is stored only as the Cloudflare Worker secret `COINGECKO_API_KEY`.
-- Never commit, share, publish, resell or expose the key.
-- Complimentary Analyst access is for this hackathon project only and ends **31 December 2026**. See [the access terms](docs/COINGECKO_ACCESS.md).
+- Every screen displaying CoinGecko data must show **“Data by CoinGecko API”**.
+- Never commit, share, publish, resell or expose the API key.
+- Complimentary Analyst API access for the hackathon ends **31 December 2026**. See [CoinGecko access terms](docs/COINGECKO_ACCESS.md).
 - Respect CoinGecko rate limits, API Terms of Service and data licensing.
-- The app is an evidence tool, not an investment recommendation.
+- ClaimLens is an evidence and analytics tool, not an investment recommendation.
+
+## Product documentation
+
+- [Product specification](docs/PRODUCT_SPEC.md)
+- [Intent engine](docs/INTENT_ENGINE.md)
+- [MVP targets](docs/MVP_TARGETS.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Hackathon brief](docs/HACKATHON_BRIEF.md)
+- [Evaluation protocol](docs/EVALUATION_PROTOCOL.md)
 
 ## Hackathon
 
-CoinGecko × Superteam Long Tail — submission deadline **15 December 2026, 23:59 UTC**. Current target track: **Analytics, Data & Media**. See [the hackathon brief](docs/HACKATHON_BRIEF.md).
+CoinGecko × Superteam Long Tail — submission deadline **15 December 2026, 23:59 UTC**. Target track: **Analytics, Data & Media**.
