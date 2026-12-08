@@ -192,17 +192,18 @@ async function verifyClaim(env, input, onProgress = () => {}) {
 
   if (claim.metric === "price_return") {
     onProgress({stage:"market_data",status:"running",label:"Assessing $"+(claim.asset.symbol||"token")+" price history",detail:"Requesting CoinGecko daily OHLCV candles for "+(claim.asset.name||claim.asset.symbol||"the selected Solana token")+". "});
-    const candles = await fetchTokenCandles(env, claim.asset.address, claim.from, claim.to);
-    onProgress({stage:"market_data",status:"complete",label:"Daily price history retrieved",detail:candles.length+" daily candles returned for the requested window."});
-    onProgress({stage:"coverage",status:"running",label:"Auditing daily coverage",detail:"Checking expected dates, missing intervals and duplicate candles."});
-    const coverage = assessCoverage(candles, claim.from, claim.to);
+    const candleWindow = getRankingCandleWindow(claim.from.toISOString().slice(0,10), claim.to.toISOString().slice(0,10));
+    const candles = await fetchTokenCandles(env, claim.asset.address, candleWindow.from, candleWindow.to);
+    onProgress({stage:"market_data",status:"complete",label:"Daily price history retrieved",detail:candles.length+" daily candles returned, including the prior-close baseline."});
+    onProgress({stage:"coverage",status:"running",label:"Auditing daily coverage",detail:"Checking the baseline close and every completed UTC day in the requested return window."});
+    const coverage = assessCoverage(candles, candleWindow.from, candleWindow.to);
     onProgress({stage:"coverage",status:coverage.complete?"complete":"blocked",label:coverage.complete?"Daily coverage complete":"Daily coverage incomplete",detail:coverage.complete?"Every expected daily candle is present.":coverage.reason});
     if (!coverage.complete) return { verdict: "UNVERIFIABLE", reason: coverage.reason, evidence: { ...evidence, coverage, returnedCandles: candles.length } };
     const first = candles[0], last = candles[candles.length - 1];
     observedValue = calculatePriceReturn(candles);
     if (observedValue === null) return { verdict: "UNVERIFIABLE", reason: "The starting or ending close is zero or invalid; return cannot be calculated.", evidence };
     formula = "((last daily close / first daily close) - 1) × 100";
-    evidence = { ...evidence, coverage, assetMint: claim.asset.address, startCloseUsd: first.close, endCloseUsd: last.close, startCandle: first.timestamp, endCandle: last.timestamp };
+    evidence = { ...evidence, coverage, assetMint: claim.asset.address, startCloseUsd: first.close, endCloseUsd: last.close, startCandle: first.timestamp, endCandle: last.timestamp, returnWindow: { from: claim.from.toISOString(), to: claim.to.toISOString(), baselineCloseDate: candleWindow.from.toISOString().slice(0,10) } };
   } else if (claim.metric === "volume_change") {
     const previousFrom = new Date(claim.from.getTime() - inclusiveDays * dayMs);
     const previousTo = new Date(claim.from.getTime() - dayMs);
@@ -226,14 +227,15 @@ async function verifyClaim(env, input, onProgress = () => {}) {
     evidence = { ...evidence, assetMint: claim.asset.address, previousVolumeUsd: previousVolume, currentVolumeUsd: currentVolume, previousCoverage, currentCoverage, previousPeriod: { from: previousFrom.toISOString(), to: previousTo.toISOString() }, currentPeriod: { from: claim.from.toISOString(), to: claim.to.toISOString() } };
   } else {
     onProgress({stage:"market_data",status:"running",label:"Assessing $"+(claim.asset.symbol||"asset")+" vs $"+(claim.comparisonAsset.symbol||"benchmark"),detail:"Fetching daily candles for "+(claim.asset.name||claim.asset.symbol||"the first token")+" and "+(claim.comparisonAsset.name||claim.comparisonAsset.symbol||"the comparison token")+" over the same UTC window."});
+    const candleWindow = getRankingCandleWindow(claim.from.toISOString().slice(0,10), claim.to.toISOString().slice(0,10));
     const [a, b] = await Promise.all([
-      fetchTokenCandles(env, claim.asset.address, claim.from, claim.to),
-      fetchTokenCandles(env, claim.comparisonAsset.address, claim.from, claim.to),
+      fetchTokenCandles(env, claim.asset.address, candleWindow.from, candleWindow.to),
+      fetchTokenCandles(env, claim.comparisonAsset.address, candleWindow.from, candleWindow.to),
     ]);
     onProgress({stage:"market_data",status:"complete",label:"Both asset histories retrieved",detail:"Retrieved "+a.length+" and "+b.length+" daily candles for the same comparison window."});
     onProgress({stage:"coverage",status:"running",label:"Auditing aligned asset coverage",detail:"Checking complete daily candles and matching comparison boundaries."});
-    const coverageA = assessCoverage(a, claim.from, claim.to);
-    const coverageB = assessCoverage(b, claim.from, claim.to);
+    const coverageA = assessCoverage(a, candleWindow.from, candleWindow.to);
+    const coverageB = assessCoverage(b, candleWindow.from, candleWindow.to);
     onProgress({stage:"coverage",status:coverageA.complete&&coverageB.complete?"complete":"blocked",label:coverageA.complete&&coverageB.complete?"Both assets have complete coverage":"Asset coverage incomplete",detail:"Asset A: "+coverageA.returnedCandles+"/"+coverageA.expectedDays+"; asset B: "+coverageB.returnedCandles+"/"+coverageB.expectedDays+"."});
     if (!coverageA.complete || !coverageB.complete) {
       return { verdict: "UNVERIFIABLE", reason: "Both Solana tokens need adequate OHLCV coverage for the same interval.", evidence: { ...evidence, assetMint: claim.asset.address, comparisonMint: claim.comparisonAsset.address, coverageA, coverageB } };
