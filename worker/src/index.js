@@ -1,5 +1,5 @@
 const API_BASE_DEFAULT = "https://pro-api.coingecko.com/api/v3";
-const METHOD_VERSION = "claimlens-onchain-v1";
+const METHOD_VERSION = "claimlens-onchain-v2";
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data, null, 2), {
@@ -46,10 +46,12 @@ function validateClaim(input) {
   const end = parseUtcMidnight(to, "to");
   if (end <= start) throw new Error("to must be later than from.");
   const durationMs = end.getTime() - start.getTime();
-  if (durationMs > 180 * 24 * 60 * 60 * 1000) {
-    throw new Error("The MVP currently supports windows up to 180 days per verification.");
+  if (durationMs > 179 * 24 * 60 * 60 * 1000) {
+    throw new Error("The MVP currently supports up to 180 inclusive daily candles per verification.");
   }
-  if (end.getTime() > Date.now()) throw new Error("to cannot be in the future.");
+  const todayUtc = new Date();
+  todayUtc.setUTCHours(0, 0, 0, 0);
+  if (end.getTime() >= todayUtc.getTime()) throw new Error("to must be a completed UTC date; today's daily candle is not complete.");
   return {
     metric, asset: { network: "solana", address: asset.address.trim() },
     comparisonAsset: comparisonAsset ? { network: "solana", address: comparisonAsset.address.trim() } : null,
@@ -70,7 +72,7 @@ async function fetchTokenCandles(env, address, from, to) {
   url.searchParams.set("limit", "1000");
   url.searchParams.set("currency", "usd");
   url.searchParams.set("include_empty_intervals", "true");
-  url.searchParams.set("before_timestamp", String(Math.floor(to.getTime() / 1000)));
+  url.searchParams.set("before_timestamp", String(Math.floor((to.getTime() + 24 * 60 * 60 * 1000) / 1000)));
   const response = await fetch(url, {
     headers: { accept: "application/json", "x-cg-pro-api-key": env.COINGECKO_API_KEY },
   });
@@ -99,17 +101,20 @@ async function fetchTokenCandles(env, address, from, to) {
 }
 
 function assessCoverage(candles, from, to) {
-  if (candles.length < 2) return { complete: false, reason: "Fewer than two daily candles were returned for the requested interval." };
+  const day = 24 * 60 * 60;
   const fromSec = Math.floor(from.getTime() / 1000);
   const toSec = Math.floor(to.getTime() / 1000);
-  const day = 24 * 60 * 60;
-  const firstGapDays = (candles[0].timestamp - fromSec) / day;
-  const lastGapDays = (toSec - candles[candles.length - 1].timestamp) / day;
-  const expectedDays = Math.round((to.getTime() - from.getTime()) / (24 * 60 * 60 * 1000));
-  const minimumCount = Math.max(2, Math.floor(expectedDays * 0.8));
-  if (firstGapDays > 1 || lastGapDays > 1) return { complete: false, reason: "The returned candles do not cover both requested date boundaries closely enough." };
-  if (candles.length < minimumCount) return { complete: false, reason: "The returned candle count is below the minimum coverage threshold for this interval." };
-  return { complete: true, expectedDays, returnedCandles: candles.length };
+  const expectedDays = Math.round((toSec - fromSec) / day) + 1;
+  const timestamps = new Set(candles.map((c) => c.timestamp));
+  const missingIntervals = [];
+  for (let i = 0; i < expectedDays; i += 1) {
+    const expectedTimestamp = fromSec + i * day;
+    if (!timestamps.has(expectedTimestamp)) missingIntervals.push(new Date(expectedTimestamp * 1000).toISOString().slice(0, 10));
+  }
+  if (missingIntervals.length) {
+    return { complete: false, expectedDays, returnedCandles: candles.length, missingIntervals, reason: "One or more requested daily candles are missing; incomplete coverage cannot support a definitive verdict." };
+  }
+  return { complete: true, expectedDays, returnedCandles: candles.length, missingIntervals: [] };
 }
 
 function sumVolume(candles) {
@@ -131,7 +136,8 @@ function evaluateOperator(observed, claimed, operator, tolerance) {
 async function verifyClaim(env, input) {
   const claim = validateClaim(input);
   const durationMs = claim.to.getTime() - claim.from.getTime();
-  const durationDays = durationMs / (24 * 60 * 60 * 1000);
+  const dayMs = 24 * 60 * 60 * 1000;
+  const inclusiveDays = Math.round(durationMs / dayMs) + 1;
   const source = "CoinGecko Onchain API";
   const scope = "Token OHLCV is sourced from the token's most liquid tracked pool. It is not an aggregation across every pool or venue.";
   let observedValue;
@@ -148,11 +154,12 @@ async function verifyClaim(env, input) {
     formula = "((last daily close / first daily close) - 1) × 100";
     evidence = { ...evidence, coverage, assetMint: claim.asset.address, startCloseUsd: first.close, endCloseUsd: last.close, startCandle: first.timestamp, endCandle: last.timestamp };
   } else if (claim.metric === "volume_change") {
-    const previousFrom = new Date(claim.from.getTime() - durationMs);
+    const previousFrom = new Date(claim.from.getTime() - inclusiveDays * dayMs);
+    const previousTo = new Date(claim.from.getTime() - dayMs);
     const candles = await fetchTokenCandles(env, claim.asset.address, previousFrom, claim.to);
-    const previous = candles.filter((c) => c.timestamp >= previousFrom.getTime() / 1000 && c.timestamp < claim.from.getTime() / 1000);
+    const previous = candles.filter((c) => c.timestamp >= previousFrom.getTime() / 1000 && c.timestamp <= previousTo.getTime() / 1000);
     const current = candles.filter((c) => c.timestamp >= claim.from.getTime() / 1000 && c.timestamp <= claim.to.getTime() / 1000);
-    const previousCoverage = assessCoverage(previous, previousFrom, claim.from);
+    const previousCoverage = assessCoverage(previous, previousFrom, previousTo);
     const currentCoverage = assessCoverage(current, claim.from, claim.to);
     if (!previousCoverage.complete || !currentCoverage.complete) {
       return { verdict: "UNVERIFIABLE", reason: "Both equal-length periods need adequate daily OHLCV coverage.", evidence: { ...evidence, previousCoverage, currentCoverage, assetMint: claim.asset.address } };
@@ -161,7 +168,7 @@ async function verifyClaim(env, input) {
     if (previousVolume <= 0) return { verdict: "UNVERIFIABLE", reason: "The comparison period has zero or invalid reported volume.", evidence };
     observedValue = ((currentVolume / previousVolume) - 1) * 100;
     formula = "((sum of current-period daily OHLCV volume / sum of prior equal-length daily OHLCV volume) - 1) × 100";
-    evidence = { ...evidence, assetMint: claim.asset.address, previousVolumeUsd: previousVolume, currentVolumeUsd: currentVolume, previousCoverage, currentCoverage, previousPeriod: { from: previousFrom.toISOString(), to: claim.from.toISOString() }, currentPeriod: { from: claim.from.toISOString(), to: claim.to.toISOString() } };
+    evidence = { ...evidence, assetMint: claim.asset.address, previousVolumeUsd: previousVolume, currentVolumeUsd: currentVolume, previousCoverage, currentCoverage, previousPeriod: { from: previousFrom.toISOString(), to: previousTo.toISOString() }, currentPeriod: { from: claim.from.toISOString(), to: claim.to.toISOString() } };
   } else {
     const [a, b] = await Promise.all([
       fetchTokenCandles(env, claim.asset.address, claim.from, claim.to),
@@ -175,8 +182,13 @@ async function verifyClaim(env, input) {
     if (a[0].close <= 0 || b[0].close <= 0 || a[a.length - 1].close <= 0 || b[b.length - 1].close <= 0) {
       return { verdict: "UNVERIFIABLE", reason: "One of the starting or ending closes is zero or invalid; relative return cannot be calculated.", evidence };
     }
-    const returnA = ((a[a.length - 1].close / a[0].close) - 1) * 100;
-    const returnB = ((b[b.length - 1].close / b[0].close) - 1) * 100;
+    const firstA = a[0], lastA = a[a.length - 1];
+    const firstB = b[0], lastB = b[b.length - 1];
+    if (firstA.timestamp !== firstB.timestamp || lastA.timestamp !== lastB.timestamp) {
+      return { verdict: "UNVERIFIABLE", reason: "The two assets do not have matching start and end candle timestamps; relative returns cannot be compared safely.", evidence: { ...evidence, coverageA, coverageB, firstTimestampA: firstA.timestamp, firstTimestampB: firstB.timestamp, lastTimestampA: lastA.timestamp, lastTimestampB: lastB.timestamp } };
+    }
+    const returnA = ((lastA.close / firstA.close) - 1) * 100;
+    const returnB = ((lastB.close / firstB.close) - 1) * 100);
     observedValue = returnA - returnB;
     formula = "asset return (%) - comparison asset return (%)";
     evidence = { ...evidence, assetMint: claim.asset.address, comparisonMint: claim.comparisonAsset.address, assetReturnPct: returnA, comparisonReturnPct: returnB, coverageA, coverageB };
@@ -213,6 +225,19 @@ export default {
     if (request.method === "OPTIONS") return json({ ok: true });
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "claimlens-api", version: METHOD_VERSION, databaseConfigured: Boolean(env.DB), coingeckoKeyConfigured: Boolean(env.COINGECKO_API_KEY) });
+    }
+    if (request.method === "GET" && url.pathname === "/health/coingecko-data") {
+      if (!env.COINGECKO_API_KEY) return json({ ok: false, provider: "coingecko", error: "API key is not configured." }, 503);
+      const probeUrl = new URL((env.COINGECKO_API_BASE || API_BASE_DEFAULT).replace(/\/$/, "") + "/onchain/networks/solana/tokens/So11111111111111111111111111111111111111112/ohlcv/day");
+      probeUrl.searchParams.set("aggregate", "1");
+      probeUrl.searchParams.set("limit", "7");
+      probeUrl.searchParams.set("currency", "usd");
+      probeUrl.searchParams.set("include_empty_intervals", "true");
+      probeUrl.searchParams.set("before_timestamp", String(Math.floor((Date.now() / 86400000) * 86400)));
+      const response = await fetch(probeUrl, { headers: { accept: "application/json", "x-cg-pro-api-key": env.COINGECKO_API_KEY } });
+      const payload = await response.json().catch(() => ({}));
+      const rows = payload?.data?.attributes?.ohlcv_list;
+      return json({ ok: response.ok, provider: "coingecko", httpStatus: response.status, topLevelKeys: Object.keys(payload || {}), dataKeys: Object.keys(payload?.data || {}), attributeKeys: Object.keys(payload?.data?.attributes || {}), candleCount: Array.isArray(rows) ? rows.length : 0, firstCandleTimestamp: Array.isArray(rows) && rows[0] ? rows[0][0] : null, lastCandleTimestamp: Array.isArray(rows) && rows.length ? rows[rows.length - 1][0] : null, providerError: payload?.status?.error_message || null }, response.ok ? 200 : 502);
     }
     if (request.method === "POST" && url.pathname === "/v1/claims/verify") {
       const length = Number(request.headers.get("content-length") || 0);
