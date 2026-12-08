@@ -398,7 +398,7 @@ async function fetchTopSolanaTokens(env, pages = 3) {
   }
   return [...tokens.values()];
 }
-async async function runSolanaRanking(env, plan, onProgress=()=>{}) {
+async function runSolanaRanking(env, plan, onProgress=()=>{}) {
   onProgress({stage:"asset_resolution",status:"running",label:"Resolving the named token",detail:"Matching the referenced asset to CoinGecko Solana token records."});
   const matches=await searchSolanaToken(env,plan.symbols[0],()=>{});
   if(matches.length!==1)return {status:"needs_confirmation",originalClaim:plan.originalClaim,interpretation:plan,candidates:[{symbol:plan.symbols[0],matches}],reason:"The named token must resolve to exactly one Solana mint before ranking."};
