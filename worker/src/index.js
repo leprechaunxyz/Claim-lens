@@ -354,22 +354,27 @@ async function searchSolanaToken(env, symbol, onProgress = () => {}) {
   return [...tokens.values()];
 }
 function extractTextClaims(text) {
-  if(typeof text!=="string"||text.trim().length<12) throw new Error("Paste a complete market claim to verify.");
-  if(text.length>5000) throw new Error("Keep the claim under 5,000 characters.");
-  const window=extractWindow(text);
-  if(!window) throw new Error("I couldn't identify a supported timeframe. Try a completed daily period such as 'over the last 7 days'.");
-  const symbols=extractSymbols(text);
-  if(!symbols.length) throw new Error("I couldn't identify a token ticker. Include its symbol, for example $JUP.");
-  const percentMatches=[...text.matchAll(/(-?\d+(?:\.\d+)?)\s*(?:%|percent|per cent)(?![a-z])/gi)];
-  if(!percentMatches.length) throw new Error("I found the token and timeframe, but couldn't identify a numeric percentage claim.");
-  if(percentMatches.length>1) throw new Error("This version verifies one numeric assertion per paste. Separate a statement with multiple percentages into individual claims so each gets its own evidence report.");
-  const lower=text.toLowerCase();
-  const metric=/volume|trading activity/i.test(text)?"volume_change":/outperform|outperformed|versus|\bvs\.?\b/i.test(text)?"relative_return":"price_return";
-  if(metric==="relative_return"&&symbols.length<2) throw new Error("This comparison claim needs two identifiable token tickers.");
-  const amount=Number(percentMatches[0][1]);
+  if(typeof text!=="string"||text.trim().length<8) throw new Error("Paste a market statement or question to analyse.");
+  if(text.length>5000) throw new Error("Keep the statement under 5,000 characters.");
+  const originalClaim=text.trim(), lower=originalClaim.toLowerCase();
+  const rankingIntent=/\b(best|top|highest|leading|worst|lowest|underperforming|outperforming|number\s+one)\b/.test(lower) && /\b(perform|performing|performer|return|gain|gainer|token|coin|solana|rank|ranking)\b/.test(lower);
+  const explicitWindow=extractWindow(originalClaim);
+  const window=explicitWindow || (()=>{const end=new Date();end.setUTCHours(0,0,0,0);end.setUTCDate(end.getUTCDate()-1);const start=new Date(end);start.setUTCDate(start.getUTCDate()-6);return {from:start.toISOString().slice(0,10),to:end.toISOString().slice(0,10),days:7};})();
+  const explicit=[...originalClaim.matchAll(/\$([A-Za-z][A-Za-z0-9]{1,11})\b/g)].map(m=>m[1].toUpperCase());
+  let symbols=explicit.length?[...new Set(explicit)]:[...new Set([...originalClaim.matchAll(/\b([A-Z][A-Z0-9]{1,9})\b/g)].map(m=>m[1]).filter(x=>!STOP_SYMBOLS.has(x)))];
+  if(!symbols.length && /\bsol\b|\bsolana\b/i.test(originalClaim)) symbols=["SOL"];
+  const pct=[...originalClaim.matchAll(/(-?\d+(?:\.\d+)?)\s*(?:%|percent|per cent)(?![a-z])/gi)];
+  if(pct.length>1) throw new Error("This analysis currently handles one measurable assertion at a time. Separate compound numerical claims.");
+  const metric=/volume|trading activity/i.test(originalClaim)?"volume_change":/outperform|outperformed|versus|\bvs\.?\b/i.test(originalClaim)?"relative_return":"price_return";
+  if(rankingIntent){
+    if(!symbols.length) throw new Error("I understood a token-performance ranking, but could not identify the token.");
+    return {version:"1.0",intent:"rank_assets",metric:"price_return",direction:/\b(worst|lowest|underperforming)\b/.test(lower)?"asc":"desc",symbols:symbols.slice(0,1),from:window.from,to:window.to,windowDays:window.days,windowProvenance:explicitWindow?"explicit":"default",claimedValue:null,operator:null,tolerance:null,universe:{network:"solana",scope:"top_pools_by_24h_volume",poolPages:3},originalClaim,assumptions:["The comparison cohort is sampled from CoinGecko Solana top pools, not every Solana token.","Only tokens with complete daily coverage are ranked."]};
+  }
+  if(!symbols.length) throw new Error("I could not identify a token. Include its name, ticker or Solana mint address.");
+  if(!pct.length) throw new Error("I found the asset but could not identify a numeric threshold or a supported ranking intent.");
   const operator=/at least|more than|greater than|over\s+\d/i.test(lower)?"gte":/less than|under\s+\d|at most/i.test(lower)?"lte":"eq";
   const tolerance=operator==="eq"?1:0.5;
-  return {metric,symbols:symbols.slice(0,2),from:window.from,to:window.to,claimedValue:amount,operator,tolerance,windowDays:window.days,originalClaim:text.trim()};
+  return {version:"1.0",intent:"evaluate_claim",metric,symbols:symbols.slice(0,2),from:window.from,to:window.to,claimedValue:Number(pct[0][1]),operator,tolerance,windowDays:window.days,windowProvenance:explicitWindow?"explicit":"default",originalClaim};
 }
 async function verifyTextClaim(env,text,onProgress = () => {}) {
   if(!env.COINGECKO_API_KEY) { const e=new Error("CoinGecko API key is not configured."); e.status=503; throw e; }
