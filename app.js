@@ -116,6 +116,8 @@ function renderResult(result, claim) {
     setText("evidence-coverage", coverage.complete ? (coverage.returnedCandles + "/" + coverage.expectedDays + " daily candles · complete") : (coverage.returnedCandles + "/" + coverage.expectedDays + " · incomplete"));
   } else if (evidence.previousCoverage && evidence.currentCoverage) {
     setText("evidence-coverage", "Prior: " + evidence.previousCoverage.returnedCandles + "/" + evidence.previousCoverage.expectedDays + " · Current: " + evidence.currentCoverage.returnedCandles + "/" + evidence.currentCoverage.expectedDays);
+  } else if (evidence.coverageA && evidence.coverageB) {
+    setText("evidence-coverage", "Asset: " + evidence.coverageA.returnedCandles + "/" + evidence.coverageA.expectedDays + " · Benchmark: " + evidence.coverageB.returnedCandles + "/" + evidence.coverageB.expectedDays);
   } else {
     setText("evidence-coverage", "Coverage metadata unavailable");
   }
