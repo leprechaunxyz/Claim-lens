@@ -1,5 +1,5 @@
 const API_BASE_DEFAULT = "https://pro-api.coingecko.com/api/v3";
-const METHOD_VERSION = "claimlens-onchain-v2";
+const METHOD_VERSION = "claimlens-intent-v1";
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data, null, 2), {
