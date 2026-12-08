@@ -285,3 +285,43 @@ test("streaming text verification emits real progress events before the final re
     assert.match(body,/"status":"verified"/);
   }finally{globalThis.fetch=originalFetch;}
 });
+
+
+test("CoinGecko search schema errors are explicit instead of appearing as empty token results", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ included: [] });
+  try {
+    const response = await worker.fetch(new Request("https://claimlens.test/v1/claims/verify-text", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: "$JUP gained 12% over the last 7 days." })
+    }), { COINGECKO_API_KEY: "test-key" });
+    const body = await response.json();
+    assert.equal(response.status, 502);
+    assert.equal(body.error, "COINGECKO_SEARCH_SCHEMA_INVALID");
+    assert.match(body.message, /data array is missing/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("CoinGecko OHLCV provider errors preserve status and actionable error code", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const parsed = new URL(url);
+    if (parsed.pathname.endsWith("/onchain/search/pools")) {
+      const id = "solana_TestMint111111111111111111111111111111";
+      return Response.json({ data: [{ relationships: { base_token: { data: { id } } } }], included: [{ type: "token", id, attributes: { address: "TestMint111111111111111111111111111111", symbol: "JUP", name: "Jupiter" } }] });
+    }
+    if (parsed.pathname.includes("/ohlcv/day")) return Response.json({ status: { error_code: 429, error_message: "Rate limit exceeded" } }, { status: 429 });
+    throw new Error("Unexpected provider request");
+  };
+  try {
+    const response = await worker.fetch(new Request("https://claimlens.test/v1/claims/verify-text", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: "$JUP gained 12% over the last 7 days." })
+    }), { COINGECKO_API_KEY: "test-key" });
+    const body = await response.json();
+    assert.equal(response.status, 503);
+    assert.equal(body.error, "COINGECKO_RATE_LIMITED");
+    assert.equal(body.providerStatus, 429);
+    assert.match(body.message, /Rate limit exceeded/);
+  } finally { globalThis.fetch = originalFetch; }
+});
