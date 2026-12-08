@@ -8,11 +8,13 @@ A user submits a structured claim. ClaimLens resolves the Solana mint, retrieves
 
 > **Core promise:** Turn “trust this market claim” into “inspect the data and reproduce the calculation.”
 
-## Live application
+## Live application — Cloudflare staging
 
-- Frontend: https://claimlens-two.vercel.app
+- Frontend: https://claimlens.pages.dev
 - API: https://claimlens-api.leprechaunxyz.workers.dev
 - API health: https://claimlens-api.leprechaunxyz.workers.dev/health
+
+The frontend and API remain on Cloudflare during active development. Vercel is reserved for the final product deployment.
 
 ## Product documentation
 
@@ -40,7 +42,7 @@ The CoinGecko token OHLCV endpoint selects the token's most liquid tracked pool.
 
 - Live API smoke tests passed for all three claim families using JUP and WIF Solana mint addresses.
 - Live tests confirmed complete seven-candle coverage for the tested window and persisted evidence report IDs in D1.
-- Automated Worker methodology tests: 5 passing.
+- Automated Worker methodology tests: 10 passing.
 - Frontend JavaScript syntax check: passed.
 
 Run the Worker unit tests:
@@ -52,12 +54,13 @@ npm test
 
 ## Architecture
 
-**GitHub source → Cloudflare Worker + D1 → Vercel static frontend.**
+**GitHub source → Cloudflare Pages frontend + Cloudflare Worker API + D1.**
 
+- Cloudflare Pages temporarily hosts the static frontend during development.
 - Cloudflare Worker owns the CoinGecko API integration, validation, deterministic calculations and report persistence.
 - D1 stores report metadata and evidence.
 - The frontend calls the Worker directly; no CoinGecko credential is sent to the browser.
-- Vercel deploys the static frontend from the GitHub main branch.
+- Vercel is reserved for the final product deployment.
 
 ## Data attribution and security
 
