@@ -143,7 +143,7 @@ async function verifyClaim(env, input) {
     const coverage = assessCoverage(candles, claim.from, claim.to);
     if (!coverage.complete) return { verdict: "UNVERIFIABLE", reason: coverage.reason, evidence: { ...evidence, coverage, returnedCandles: candles.length } };
     const first = candles[0], last = candles[candles.length - 1];
-    if (first.close <= 0) return { verdict: "UNVERIFIABLE", reason: "The starting close is zero or invalid; return cannot be calculated.", evidence };
+    if (first.close <= 0 || last.close <= 0) return { verdict: "UNVERIFIABLE", reason: "The starting or ending close is zero or invalid; return cannot be calculated.", evidence };
     observedValue = ((last.close / first.close) - 1) * 100;
     formula = "((last daily close / first daily close) - 1) × 100";
     evidence = { ...evidence, coverage, assetMint: claim.asset.address, startCloseUsd: first.close, endCloseUsd: last.close, startCandle: first.timestamp, endCandle: last.timestamp };
@@ -172,6 +172,9 @@ async function verifyClaim(env, input) {
     if (!coverageA.complete || !coverageB.complete) {
       return { verdict: "UNVERIFIABLE", reason: "Both Solana tokens need adequate OHLCV coverage for the same interval.", evidence: { ...evidence, assetMint: claim.asset.address, comparisonMint: claim.comparisonAsset.address, coverageA, coverageB } };
     }
+    if (a[0].close <= 0 || b[0].close <= 0 || a[a.length - 1].close <= 0 || b[b.length - 1].close <= 0) {
+      return { verdict: "UNVERIFIABLE", reason: "One of the starting or ending closes is zero or invalid; relative return cannot be calculated.", evidence };
+    }
     const returnA = ((a[a.length - 1].close / a[0].close) - 1) * 100;
     const returnB = ((b[b.length - 1].close / b[0].close) - 1) * 100;
     observedValue = returnA - returnB;
@@ -187,7 +190,8 @@ async function verifyClaim(env, input) {
     claimedValue: claim.claimedValue,
     operator: claim.operator,
     tolerance: claim.tolerance,
-    unit: "percentage points",
+    metric: claim.metric,
+    unit: claim.metric === "relative_return" ? "percentage points" : "percent",
     formula,
     methodologyVersion: METHOD_VERSION,
     evidence: { ...evidence, requestedWindow: { from: claim.from.toISOString(), to: claim.to.toISOString() }, retrievedAt: new Date().toISOString() },
