@@ -192,3 +192,59 @@ test("natural-language parser recognises relative-performance claims", () => {
 test("natural-language parser refuses claims without an explicit timeframe", () => {
   assert.throws(() => extractTextClaims("$JUP gained 20%."), /couldn't identify a supported timeframe/);
 });
+
+
+test("text verification resolves a unique Solana ticker and returns evidence", async () => {
+  const originalFetch = globalThis.fetch;
+  const today = new Date(); today.setUTCHours(0,0,0,0);
+  const to = new Date(today); to.setUTCDate(to.getUTCDate()-1);
+  const from = new Date(to); from.setUTCDate(from.getUTCDate()-6);
+  const rows = Array.from({length:7},(_,i)=>[Math.floor((from.getTime()+i*86400000)/1000),1,1,1,1,100]);
+  globalThis.fetch = async (url, init) => {
+    const parsed = new URL(url);
+    assert.equal(new Headers(init.headers).get("x-cg-pro-api-key"), "test-key");
+    if (parsed.pathname.endsWith("/onchain/search/pools")) {
+      assert.equal(parsed.searchParams.get("network"), "solana");
+      return Response.json({data:[{relationships:{base_token:{data:{id:"solana_TestMint111111111111111111111111111111"}}}}],included:[{type:"token",id:"solana_TestMint111111111111111111111111111111",attributes:{address:"TestMint111111111111111111111111111111",symbol:"JUP",name:"Jupiter"}}]});
+    }
+    if (parsed.pathname.includes("/ohlcv/day")) return Response.json({data:{attributes:{ohlcv_list:rows}}});
+    throw new Error("Unexpected provider request: "+parsed.pathname);
+  };
+  try {
+    const response = await worker.fetch(new Request("https://claimlens.test/v1/claims/verify-text", {
+      method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({text:"$JUP gained 0% over the last 7 days."})
+    }),{COINGECKO_API_KEY:"test-key"});
+    const body = await response.json();
+    assert.equal(response.status,200);
+    assert.equal(body.status,"verified");
+    assert.equal(body.interpretation.assets[0].symbol,"JUP");
+    assert.equal(body.result.verdict,"SUPPORTED");
+    assert.equal(body.result.evidence.coverage.complete,true);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("text verification requests confirmation when a ticker maps to multiple Solana mints", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const parsed = new URL(url);
+    assert.equal(parsed.pathname.endsWith("/onchain/search/pools"),true);
+    return Response.json({data:[
+      {relationships:{base_token:{data:{id:"solana_MintOne11111111111111111111111111111"}}}},
+      {relationships:{base_token:{data:{id:"solana_MintTwo11111111111111111111111111111"}}}}
+    ],included:[
+      {type:"token",id:"solana_MintOne11111111111111111111111111111",attributes:{address:"MintOne11111111111111111111111111111",symbol:"ABC",name:"Alpha"}},
+      {type:"token",id:"solana_MintTwo11111111111111111111111111111",attributes:{address:"MintTwo11111111111111111111111111111",symbol:"ABC",name:"Beta"}}
+    ]});
+  };
+  try {
+    const response=await worker.fetch(new Request("https://claimlens.test/v1/claims/verify-text",{
+      method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({text:"$ABC gained 12% over the last 7 days."})
+    }),{COINGECKO_API_KEY:"test-key"});
+    const body=await response.json();
+    assert.equal(response.status,200);
+    assert.equal(body.status,"needs_confirmation");
+    assert.equal(body.candidates[0].matches.length,2);
+  } finally { globalThis.fetch=originalFetch; }
+});
