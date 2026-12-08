@@ -118,3 +118,15 @@ For a new Cloudflare project, use current recommended tooling unless repository 
 7. Add API integration tests and labelled test fixtures.
 8. Build the minimal frontend and evidence report.
 9. Validate against ClaimChain using a fair labelled benchmark.
+
+
+## Provisioned development resources (2026-12-08)
+
+- Cloudflare Worker: `claimlens-api`
+- Worker endpoint: https://claimlens-api.leprechaunxyz.workers.dev
+- Cloudflare D1 database: `claimlens-db`
+- D1 binding: `DB`
+- Worker Logs and Traces: enabled
+- CoinGecko credential: not yet configured; add `COINGECKO_API_KEY` as a Worker secret before live verification.
+
+The Worker deployment and D1 schema were created from source committed to GitHub. A direct public HTTP smoke test remains outstanding.
