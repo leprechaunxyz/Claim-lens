@@ -23,6 +23,7 @@ The frontend and API remain on Cloudflare during active development. Vercel is r
 - [Architecture and implementation plan](docs/ARCHITECTURE.md)
 - [CoinGecko × Superteam hackathon brief](docs/HACKATHON_BRIEF.md)
 - [CoinGecko Analyst access restrictions](docs/COINGECKO_ACCESS.md)
+- [Evaluation protocol and multi-asset test plan](docs/EVALUATION_PROTOCOL.md)
 
 ## Current MVP
 
@@ -42,7 +43,8 @@ The CoinGecko token OHLCV endpoint selects the token's most liquid tracked pool.
 
 - Live API smoke tests passed for all three claim families using JUP and WIF Solana mint addresses.
 - Live tests confirmed complete seven-candle coverage for the tested window and persisted evidence report IDs in D1.
-- Automated Worker methodology tests: 10 passing.
+- Baseline Worker methodology tests: 10 passing before the latest coverage/API edge-case additions.
+- Six additional coverage and API contract tests have been added; automated CI verification is pending.
 - Frontend JavaScript syntax check: passed.
 
 Run the Worker unit tests:
