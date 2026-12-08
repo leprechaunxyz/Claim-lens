@@ -94,6 +94,30 @@ Users can submit:
 
 The system preserves the original text and shows the extracted claim before adjudication. Users can correct asset identity, timeframe, metric or comparison when extraction is ambiguous.
 
+
+### 4.1.1 Live analysis experience
+
+The interface exposes the actual verification pipeline rather than a generic spinner. The Worker streams stage events to the browser using Server-Sent Events. The visible stages are:
+
+1. Interpret the pasted statement (asset references, metric, percentage and timeframe).
+2. Resolve the ticker to a Solana token identity through CoinGecko Onchain search.
+3. Select the metric-specific methodology and comparison window.
+4. Retrieve the required CoinGecko daily OHLCV history.
+5. Audit coverage, missing intervals, duplicate candles and aligned comparison boundaries.
+6. Calculate the observed value and adjudicate it against the claim and tolerance.
+
+A stage is marked complete only when its corresponding backend work has completed. A failed stage is shown as blocked with the actionable diagnostic returned by the Worker. This must not be implemented as a fabricated sequence of client-side loading messages.
+
+### 4.1.2 Analytical result presentation
+
+The completed result should present the original statement and interpreted claim, verdict, claimed value, observed value, difference from the claim, and the calculation-specific breakdown:
+
+- Price return: starting and ending daily close, observed return and formula.
+- Volume change: prior equal-length period volume, claim-period volume and percentage change.
+- Relative return: both asset returns and the percentage-point spread.
+
+The evidence panel must additionally disclose coverage counts, missing/duplicate intervals where relevant, daily granularity, most-liquid-pool scope, retrieval time and persisted report identifier. Raw JSON remains available as a secondary expandable evidence view rather than the only way to inspect details.
+
 ### 4.2 Claim decomposition
 
 Each testable claim is represented as a structured object:
