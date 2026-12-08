@@ -357,7 +357,7 @@ export default {
       const encoder = new TextEncoder();
       const stream = new ReadableStream({
         start(controller) {
-          const send = (event, data) => controller.enqueue(encoder.encode("event: " + event + "\\ndata: " + JSON.stringify(data) + "\\n\\n"));
+          const send = (event, data) => controller.enqueue(encoder.encode("event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n"));
           (async () => {
             try {
               const result = await verifyTextClaim(env, body.text, (progress) => send("progress", progress));
