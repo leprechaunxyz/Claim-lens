@@ -188,7 +188,7 @@ async function verifyClaim(env, input) {
       return { verdict: "UNVERIFIABLE", reason: "The two assets do not have matching start and end candle timestamps; relative returns cannot be compared safely.", evidence: { ...evidence, coverageA, coverageB, firstTimestampA: firstA.timestamp, firstTimestampB: firstB.timestamp, lastTimestampA: lastA.timestamp, lastTimestampB: lastB.timestamp } };
     }
     const returnA = ((lastA.close / firstA.close) - 1) * 100;
-    const returnB = ((lastB.close / firstB.close) - 1) * 100);
+    const returnB = ((lastB.close / firstB.close) - 1) * 100;
     observedValue = returnA - returnB;
     formula = "asset return (%) - comparison asset return (%)";
     evidence = { ...evidence, assetMint: claim.asset.address, comparisonMint: claim.comparisonAsset.address, assetReturnPct: returnA, comparisonReturnPct: returnB, coverageA, coverageB };
