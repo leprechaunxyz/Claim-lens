@@ -368,3 +368,12 @@ test("Solana ranking universe uses CoinGecko top pools and deduplicates token mi
     assert.deepEqual(tokens.map(x=>x.symbol),["SOL","USD"]);
   }finally{globalThis.fetch=originalFetch;}
 });
+
+
+test("ranking intent accepts an explicit Solana mint address", () => {
+  const mint="So11111111111111111111111111111111111111112";
+  const parsed=extractTextClaims(mint+" is the best performing token on Solana.");
+  assert.equal(parsed.intent,"rank_assets");
+  assert.deepEqual(parsed.symbols,[mint]);
+  assert.equal(parsed.windowDays,7);
+});
