@@ -252,6 +252,7 @@ const STOP_SYMBOLS = new Set(["THE","AND","FOR","OVER","LAST","DAYS","DAY","WEEK
 function extractWindow(text) {
   const match = text.match(/(?:last|past|over the last|over the past)\s+(\d{1,3})\s*(day|days|d|week|weeks|w|month|months|mo)\b/i)
     || text.match(/\b(7|14|30|60|90)\s*(day|days|d|week|weeks|w|month|months|mo)\b/i);
+  if (!match && !/\\b(last|past)\\s+(week|month)\\b/i.test(text)) return null;
   let days = 7;
   if (match) {
     const n = Number(match[1]);
@@ -272,17 +273,19 @@ function extractSymbols(text) {
 async function searchSolanaToken(env, symbol) {
   const base=(env.COINGECKO_API_BASE||API_BASE_DEFAULT).replace(/\/$/,"");
   const url=new URL(base+"/onchain/search/pools");
-  url.searchParams.set("query",symbol); url.searchParams.set("network","solana"); url.searchParams.set("include","base_token");
+  url.searchParams.set("query",symbol); url.searchParams.set("network","solana"); url.searchParams.set("include","base_token,quote_token");
   const response=await fetch(url,{headers:{accept:"application/json","x-cg-pro-api-key":env.COINGECKO_API_KEY}});
   if(!response.ok) throw new Error("CoinGecko token search is temporarily unavailable.");
   const payload=await response.json();
   const tokens=new Map();
   for(const pool of payload?.data||[]) {
-    const rel=pool.relationships?.base_token?.data;
-    const included=(payload.included||[]).find(x=>x.type==="token"&&x.id===rel?.id);
-    const a=included?.attributes||pool.attributes?.base_token?.attributes||{};
-    const address=a.address || rel?.id?.split("_").slice(1).join("_");
-    if(address && a.symbol?.toUpperCase()===symbol) tokens.set(address,{address,symbol:a.symbol,name:a.name||symbol});
+    for (const side of ["base_token","quote_token"]) {
+      const rel=pool.relationships?.[side]?.data;
+      const included=(payload.included||[]).find(x=>x.type==="token"&&x.id===rel?.id);
+      const a=included?.attributes||pool.attributes?.[side]?.attributes||{};
+      const address=a.address || rel?.id?.split("_").slice(1).join("_");
+      if(address && a.symbol?.toUpperCase()===symbol) tokens.set(address,{address,symbol:a.symbol,name:a.name||symbol});
+    }
   }
   return [...tokens.values()].slice(0,8);
 }
