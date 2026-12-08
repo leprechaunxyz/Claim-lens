@@ -38,7 +38,7 @@ Do not include historical category-percentile claims unless historical cohort me
 - Deterministic claim calculation and verdict engine.
 - Minimal D1 persistence for reports and metadata.
 - KV caching only where appropriate.
-- Basic frontend connected to the Worker API.
+- Natural-language extraction and CoinGecko-backed Solana ticker resolution in the Worker.\n- Paste-first frontend connected to the text-verification API; structured inputs remain a programmatic/internal capability.
 - Vercel production frontend deployment after the Cloudflare API is stable.
 - README, setup instructions, test suite and demo-ready sample claims.
 
