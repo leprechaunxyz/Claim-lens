@@ -250,27 +250,27 @@ async function persistReport(env, claim, result) {
 
 const STOP_SYMBOLS = new Set(["THE","AND","FOR","OVER","LAST","DAYS","DAY","WEEK","WEEKS","MONTH","MONTHS","WITH","FROM","THAN","THAT","THIS","TOKEN","PRICE","VOLUME","INCREASED","INCREASE","GREW","GAINED","ROSE","UP","DOWN","BY","VS","VERSUS","WHILE","TRADING","MARKET","USD","PERCENT","PCT","OUTPERFORMED"]);
 function extractWindow(text) {
-  const match = text.match(/(?:last|past|over the last|over the past)\\s+(\\d{1,3})\\s*(day|days|d|week|weeks|w|month|months|mo)\\b/i)
-    || text.match(/\\b(7|14|30|60|90)\\s*(day|days|d|week|weeks|w|month|months|mo)\\b/i);
+  const match = text.match(/(?:last|past|over the last|over the past)\s+(\d{1,3})\s*(day|days|d|week|weeks|w|month|months|mo)\b/i)
+    || text.match(/\b(7|14|30|60|90)\s*(day|days|d|week|weeks|w|month|months|mo)\b/i);
   let days = 7;
   if (match) {
     const n = Number(match[1]);
     const unit = match[2].toLowerCase();
     days = /week|^w$/.test(unit) ? n * 7 : /month|^mo$/.test(unit) ? n * 30 : n;
-  } else if (/\\b(last|past)\\s+week\\b/i.test(text)) days = 7;
-  else if (/\\b(last|past)\\s+month\\b/i.test(text)) days = 30;
+  } else if (/\b(last|past)\s+week\b/i.test(text)) days = 7;
+  else if (/\b(last|past)\s+month\b/i.test(text)) days = 30;
   if (days < 2 || days > 180) return null;
   const end = new Date(); end.setUTCHours(0,0,0,0); end.setUTCDate(end.getUTCDate()-1);
   const start = new Date(end); start.setUTCDate(start.getUTCDate()-(days-1));
   return { from: start.toISOString().slice(0,10), to: end.toISOString().slice(0,10), days };
 }
 function extractSymbols(text) {
-  const found = [...text.matchAll(/\\$([A-Za-z][A-Za-z0-9]{1,11})\\b/g)].map(m=>m[1].toUpperCase());
+  const found = [...text.matchAll(/\$([A-Za-z][A-Za-z0-9]{1,11})\b/g)].map(m=>m[1].toUpperCase());
   if (found.length) return [...new Set(found)];
-  return [...new Set([...text.matchAll(/\\b([A-Z][A-Z0-9]{1,9})\\b/g)].map(m=>m[1]).filter(s=>!STOP_SYMBOLS.has(s)))];
+  return [...new Set([...text.matchAll(/\b([A-Z][A-Z0-9]{1,9})\b/g)].map(m=>m[1]).filter(s=>!STOP_SYMBOLS.has(s)))];
 }
 async function searchSolanaToken(env, symbol) {
-  const base=(env.COINGECKO_API_BASE||API_BASE_DEFAULT).replace(/\\/$/,"");
+  const base=(env.COINGECKO_API_BASE||API_BASE_DEFAULT).replace(/\/$/,"");
   const url=new URL(base+"/onchain/search/pools");
   url.searchParams.set("query",symbol); url.searchParams.set("network","solana"); url.searchParams.set("include","base_token");
   const response=await fetch(url,{headers:{accept:"application/json","x-cg-pro-api-key":env.COINGECKO_API_KEY}});
@@ -293,13 +293,13 @@ function extractTextClaims(text) {
   if(!window) throw new Error("I couldn't identify a supported timeframe. Try a completed daily period such as 'over the last 7 days'.");
   const symbols=extractSymbols(text);
   if(!symbols.length) throw new Error("I couldn't identify a token ticker. Include its symbol, for example $JUP.");
-  const percentMatches=[...text.matchAll(/(-?\\d+(?:\\.\\d+)?)\\s*(?:%|percent|per cent)(?![a-z])/gi)];
+  const percentMatches=[...text.matchAll(/(-?\d+(?:\.\d+)?)\s*(?:%|percent|per cent)(?![a-z])/gi)];
   if(!percentMatches.length) throw new Error("I found the token and timeframe, but couldn't identify a numeric percentage claim.");
   const lower=text.toLowerCase();
-  const metric=/volume|trading activity/i.test(text)?"volume_change":/outperform|outperformed|versus|\\bvs\\.?\\b/i.test(text)?"relative_return":"price_return";
+  const metric=/volume|trading activity/i.test(text)?"volume_change":/outperform|outperformed|versus|\bvs\.?\b/i.test(text)?"relative_return":"price_return";
   if(metric==="relative_return"&&symbols.length<2) throw new Error("This comparison claim needs two identifiable token tickers.");
   const amount=Number(percentMatches[0][1]);
-  const operator=/at least|more than|greater than|over\\s+\\d/i.test(lower)?"gte":/less than|under\\s+\\d|at most/i.test(lower)?"lte":"eq";
+  const operator=/at least|more than|greater than|over\s+\d/i.test(lower)?"gte":/less than|under\s+\d|at most/i.test(lower)?"lte":"eq";
   const tolerance=operator==="eq"?1:0.5;
   return {metric,symbols:symbols.slice(0,2),from:window.from,to:window.to,claimedValue:amount,operator,tolerance,windowDays:window.days,originalClaim:text.trim()};
 }
