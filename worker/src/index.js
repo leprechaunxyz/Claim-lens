@@ -73,19 +73,34 @@ async function fetchTokenCandles(env, address, from, to) {
   url.searchParams.set("currency", "usd");
   url.searchParams.set("include_empty_intervals", "true");
   url.searchParams.set("before_timestamp", String(Math.floor((to.getTime() + 24 * 60 * 60 * 1000) / 1000)));
-  const response = await fetch(url, {
-    headers: { accept: "application/json", "x-cg-pro-api-key": env.COINGECKO_API_KEY },
-  });
+  let response;
+  try {
+    response = await fetch(url, {
+      headers: { accept: "application/json", "x-cg-pro-api-key": env.COINGECKO_API_KEY },
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch (cause) {
+    const error = new Error("ClaimLens could not establish an outbound connection to CoinGecko while requesting token OHLCV. Retry shortly; if this persists, inspect Worker outbound connectivity. (" + (cause?.name || "network error") + ")");
+    error.code = "COINGECKO_NETWORK_ERROR";
+    error.status = 502;
+    throw error;
+  }
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(payload?.status?.error_message || `CoinGecko returned HTTP ${response.status}.`);
-    error.code = response.status === 401 || response.status === 403 ? "COINGECKO_ACCESS_DENIED" : "COINGECKO_REQUEST_FAILED";
+    const providerMessage = payload?.status?.error_message || payload?.error || payload?.message;
+    const error = new Error(providerMessage ? "CoinGecko OHLCV request failed: " + String(providerMessage).slice(0, 240) : `CoinGecko OHLCV request failed (HTTP ${response.status}).`);
+    error.code = response.status === 401 || response.status === 403 ? "COINGECKO_ACCESS_DENIED" : response.status === 429 ? "COINGECKO_RATE_LIMITED" : "COINGECKO_OHLCV_FAILED";
     error.status = response.status === 429 ? 503 : 502;
     error.providerStatus = response.status;
     throw error;
   }
   const rows = payload?.data?.attributes?.ohlcv_list;
-  if (!Array.isArray(rows)) return [];
+  if (!Array.isArray(rows)) {
+    const error = new Error("CoinGecko returned a successful OHLCV response without data.attributes.ohlcv_list. The response schema was not recognised.");
+    error.code = "COINGECKO_OHLCV_SCHEMA_INVALID";
+    error.status = 502;
+    throw error;
+  }
   return rows
     .filter((row) => Array.isArray(row) && row.length >= 6 && row.slice(0, 6).every((v) => Number.isFinite(Number(v))))
     .map((row) => ({
@@ -284,24 +299,59 @@ function extractSymbols(text) {
   return [...new Set([...text.matchAll(/\b([A-Z][A-Z0-9]{1,9})\b/g)].map(m=>m[1]).filter(s=>!STOP_SYMBOLS.has(s)))];
 }
 async function searchSolanaToken(env, symbol, onProgress = () => {}) {
-  const base=(env.COINGECKO_API_BASE||API_BASE_DEFAULT).replace(/\/$/,"");
-  const url=new URL(base+"/onchain/search/pools");
-  url.searchParams.set("query",symbol); url.searchParams.set("network","solana"); url.searchParams.set("include","base_token,quote_token");
-  onProgress({stage:"asset_resolution",status:"running",label:"Resolving $"+symbol,detail:"Searching CoinGecko Onchain for matching Solana token identities."});
-  const response=await fetch(url,{headers:{accept:"application/json","x-cg-pro-api-key":env.COINGECKO_API_KEY}});
-  if(!response.ok) { const e=new Error("CoinGecko token search failed (HTTP "+response.status+")."); e.code="COINGECKO_SEARCH_FAILED"; e.status=response.status===429?503:502; e.providerStatus=response.status; throw e; }
-  const payload=await response.json();
-  const tokens=new Map();
-  for(const pool of payload?.data||[]) {
-    for (const side of ["base_token","quote_token"]) {
-      const rel=pool.relationships?.[side]?.data;
-      const included=(payload.included||[]).find(x=>x.type==="token"&&x.id===rel?.id);
-      const a=included?.attributes||pool.attributes?.[side]?.attributes||{};
-      const address=a.address || rel?.id?.split("_").slice(1).join("_");
-      if(address && a.symbol?.toUpperCase()===symbol) tokens.set(address,{address,symbol:a.symbol,name:a.name||symbol});
+  const base = (env.COINGECKO_API_BASE || API_BASE_DEFAULT).replace(/\/$/, "");
+  const url = new URL(base + "/onchain/search/pools");
+  url.searchParams.set("query", symbol);
+  url.searchParams.set("network", "solana");
+  url.searchParams.set("include", "base_token,quote_token");
+  url.searchParams.set("page", "1");
+  onProgress({ stage: "asset_resolution", status: "running", label: "Resolving $" + symbol, detail: "Searching CoinGecko Onchain pool results for matching Solana token identities." });
+  let response;
+  try {
+    response = await fetch(url, {
+      headers: { accept: "application/json", "x-cg-pro-api-key": env.COINGECKO_API_KEY },
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (cause) {
+    const error = new Error("ClaimLens could not connect to CoinGecko token search. (" + (cause?.name || "network error") + ")");
+    error.code = "COINGECKO_SEARCH_NETWORK_ERROR";
+    error.status = 502;
+    throw error;
+  }
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const providerMessage = payload?.status?.error_message || payload?.error || payload?.message;
+    const error = new Error(providerMessage ? "CoinGecko token search failed: " + String(providerMessage).slice(0, 240) : "CoinGecko token search failed (HTTP " + response.status + ").");
+    error.code = response.status === 401 || response.status === 403 ? "COINGECKO_ACCESS_DENIED" : response.status === 429 ? "COINGECKO_RATE_LIMITED" : "COINGECKO_SEARCH_FAILED";
+    error.status = response.status === 429 ? 503 : 502;
+    error.providerStatus = response.status;
+    throw error;
+  }
+  if (!Array.isArray(payload?.data)) {
+    const error = new Error("CoinGecko token search returned an unexpected response: the data array is missing.");
+    error.code = "COINGECKO_SEARCH_SCHEMA_INVALID";
+    error.status = 502;
+    throw error;
+  }
+  // JSON:API relationships point into the top-level included collection. Index once
+  // and tolerate both the canonical JSON:API shape and inline token attributes.
+  const included = new Map((Array.isArray(payload.included) ? payload.included : [])
+    .filter(item => item && item.id)
+    .map(item => [String(item.id), item]));
+  const tokens = new Map();
+  for (const pool of payload.data) {
+    for (const side of ["base_token", "quote_token"]) {
+      const relation = pool?.relationships?.[side]?.data;
+      const related = relation?.id ? included.get(String(relation.id)) : null;
+      const attributes = related?.attributes || pool?.attributes?.[side] || pool?.attributes?.[side + "_attributes"] || {};
+      const address = attributes.address || attributes.token_address || relation?.id?.split("_").slice(1).join("_");
+      const foundSymbol = String(attributes.symbol || "").trim().toUpperCase();
+      if (address && foundSymbol === symbol.toUpperCase()) {
+        tokens.set(address, { address, symbol: foundSymbol, name: attributes.name || symbol });
+      }
     }
   }
-  return [...tokens.values()].slice(0,8);
+  return [...tokens.values()];
 }
 function extractTextClaims(text) {
   if(typeof text!=="string"||text.trim().length<12) throw new Error("Paste a complete market claim to verify.");
