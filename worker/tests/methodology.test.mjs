@@ -248,3 +248,11 @@ test("text verification requests confirmation when a ticker maps to multiple Sol
     assert.equal(body.candidates[0].matches.length,2);
   } finally { globalThis.fetch=originalFetch; }
 });
+
+
+test("natural-language parser refuses compound claims rather than mislabelling them", () => {
+  assert.throws(
+    () => extractTextClaims("$JUP price rose 20% and volume increased 35% over the last 7 days."),
+    /one numeric assertion per paste/
+  );
+});
